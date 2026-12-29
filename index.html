@@ -19,9 +19,11 @@
 
     <div class="strip-controls">
       <label for="temp-slider">Temperature: <strong id="temp-value">20°C</strong></label>
+      <button id="temp-down-btn" type="button" title="Decrease temperature (Q / -)">− 5°C</button>
       <input id="temp-slider" type="range" min="-20" max="100" value="20" step="1" />
+      <button id="temp-up-btn" type="button" title="Increase temperature (E / +)">+ 5°C</button>
       <button id="auto-temp-btn" type="button">Auto Cycle</button>
-      <span class="strip-hint">Metals: <em class="metal-brass">Brass</em> (high expansion) &amp; <em class="metal-steel">Steel</em> (low expansion)</span>
+      <span class="strip-hint">Keys: <strong>Q / E</strong> or <strong>− / +</strong></span>
     </div>
 
     <div class="canvas-container">

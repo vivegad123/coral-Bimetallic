@@ -11,6 +11,8 @@
   const startBtn = document.getElementById("start-btn");
   const tempSlider = document.getElementById("temp-slider");
   const tempValueEl = document.getElementById("temp-value");
+  const tempDownBtn = document.getElementById("temp-down-btn");
+  const tempUpBtn = document.getElementById("temp-up-btn");
   const autoTempBtn = document.getElementById("auto-temp-btn");
 
   const WIDTH = canvas.width;
@@ -848,6 +850,14 @@
   }
 
   window.addEventListener("keydown", (event) => {
+    if (event.code === "KeyQ" || event.code === "Minus") {
+      adjustTemperature(-5);
+      return;
+    }
+    if (event.code === "KeyE" || event.code === "Equal") {
+      adjustTemperature(5);
+      return;
+    }
     if (event.code === "Space") {
       event.preventDefault();
       if (state.mode === "playing" && !event.repeat) {
@@ -866,12 +876,25 @@
 
   startBtn.addEventListener("click", resetGame);
 
-  tempSlider.addEventListener("input", () => {
+  function setTemperature(value) {
+    const clamped = Math.max(-20, Math.min(100, Math.round(value)));
     state.autoTemp = false;
     autoTempBtn.classList.remove("active");
-    state.targetTemp = Number(tempSlider.value);
-    tempValueEl.textContent = `${state.targetTemp}°C`;
+    state.targetTemp = clamped;
+    tempSlider.value = String(clamped);
+    tempValueEl.textContent = `${clamped}°C`;
+  }
+
+  function adjustTemperature(delta) {
+    setTemperature(state.targetTemp + delta);
+  }
+
+  tempSlider.addEventListener("input", () => {
+    setTemperature(Number(tempSlider.value));
   });
+
+  tempDownBtn.addEventListener("click", () => adjustTemperature(-5));
+  tempUpBtn.addEventListener("click", () => adjustTemperature(5));
 
   autoTempBtn.addEventListener("click", () => {
     state.autoTemp = !state.autoTemp;

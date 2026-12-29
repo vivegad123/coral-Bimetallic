@@ -176,11 +176,29 @@
     balance: createBalance(),
     barriers: createLevelBarriers(1),
     feedbacks: [],
+    particles: [],
     hitFlash: 0,
     collisionCooldown: 0,
     level: 1,
     level1: createLevel1(),
   };
+
+  function spawnBurst(x, y, color, count = 12) {
+    for (let i = 0; i < count; i += 1) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 45 + Math.random() * 95;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        r: 2 + Math.random() * 2.8,
+        color,
+        life: 0.45 + Math.random() * 0.35,
+        maxLife: 0.8,
+      });
+    }
+  }
 
   function createLevelBarriers(level) {
     if (level === 2) {
@@ -333,13 +351,17 @@
     state.entities = [];
     state.balance = createBalance();
     state.feedbacks = [];
+    state.particles = [];
     state.hitFlash = 0;
     state.collisionCooldown = 0;
     state.level = 1;
     state.barriers = createLevelBarriers(1);
     state.level1 = createLevel1();
+    setTemperature(20);
+    state.currentTemp = 20;
     scoreEl.textContent = "0";
     alloyStateEl.textContent = "Coral";
+    setActionMessage("Level 1 started — Cool to ≤ 0°C to latch Node A!");
     overlay.classList.add("hidden");
   }
 
@@ -539,8 +561,13 @@
         if (e.kind === p.alloy) {
           state.score += 10;
           scoreEl.textContent = String(state.score);
+          addFeedback(e.x, e.y - 10, "+10", COLORS[e.kind]);
+          spawnBurst(e.x, e.y, COLORS[e.kind], 10);
+          playTone(520, 760, 0.12, "sine", 0.14);
           state.entities.splice(i, 1);
         } else {
+          spawnBurst(p.x, p.y, "#ff5c6c", 18);
+          playCollisionSound("crystal");
           endGame();
           return;
         }
@@ -631,6 +658,21 @@
     // Update collision detection with corals, barriers & circuit switches
     updateWorldCollisions(dt);
 
+    // Keep player safely inside screen bounds after collision pushback
+    p.x = Math.max(p.radius + 8, Math.min(WIDTH - p.radius - 8, p.x));
+    p.y = Math.max(p.radius + 8, Math.min(HEIGHT - p.radius - 8, p.y));
+
+    // Update burst particles
+    for (let i = state.particles.length - 1; i >= 0; i -= 1) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= Math.exp(-3.5 * dt);
+      pt.vy *= Math.exp(-3.5 * dt);
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+
     // Update floating collision feedback texts & rings
     for (let i = state.feedbacks.length - 1; i >= 0; i -= 1) {
       const f = state.feedbacks[i];
@@ -718,30 +760,30 @@
       b.currentTimer = 1.6 + Math.random() * 1.4;
     }
 
-    // Two-node circuit drives the tilting beam:
-    // Circuit A (<= 0°C) tilts left, Circuit B (>= 60°C) tilts right
+    // Two-node circuit drives a smooth, fair tilting beam:
+    // Circuit A (<= 0°C) tilts gently left, Circuit B (>= 60°C) tilts gently right
     const circuitA = state.currentTemp <= 0;
     const circuitB = state.currentTemp >= 60;
-    let targetAngle = b.angle * 0.96; // gentle self-centering damping
-    if (circuitA) targetAngle = -0.34;
-    else if (circuitB) targetAngle = 0.34;
-    else targetAngle = ((state.currentTemp - 20) / 80) * 0.14;
+    let targetAngle = 0;
+    if (circuitA) targetAngle = -0.17;
+    else if (circuitB) targetAngle = 0.17;
+    else targetAngle = ((state.currentTemp - 20) / 80) * 0.08;
 
-    // Explorer nudging near the beam also tilts it slightly
+    // Explorer nudging near the beam counter-balances or tilts it
     const p = state.player;
-    if (Math.abs(p.y - b.cy) < 90 && Math.abs(p.x - b.cx) < b.halfLen + 30) {
-      targetAngle += ((p.x - b.cx) / b.halfLen) * 0.12;
+    if (Math.abs(p.y - b.cy) < 95 && Math.abs(p.x - b.cx) < b.halfLen + 36) {
+      targetAngle += ((p.x - b.cx) / b.halfLen) * 0.18;
     }
 
     const prevAngle = b.angle;
     b.angle += (targetAngle - b.angle) * Math.min(1, dt * 4.5);
     b.angVel = (b.angle - prevAngle) / Math.max(0.001, dt);
 
-    // Crystal responds to beam tilt gravity + beam angular acceleration + underwater current
-    const gravityAccel = Math.sin(b.angle) * 270;
-    const beamImpulse = b.angVel * 55;
-    b.crystalVel += (gravityAccel + beamImpulse + b.currentForce) * dt;
-    b.crystalVel *= Math.exp(-1.55 * dt); // smooth water drag on crystal
+    // Crystal responds to beam tilt gravity + beam angular acceleration + gentle underwater current
+    const gravityAccel = Math.sin(b.angle) * 210;
+    const beamImpulse = b.angVel * 35;
+    b.crystalVel += (gravityAccel + beamImpulse + b.currentForce * 0.75) * dt;
+    b.crystalVel *= Math.exp(-1.85 * dt); // smooth water drag on crystal
     b.crystalPos += b.crystalVel * dt;
 
     // If the fragile crystal falls off either end, reset the current challenge
@@ -928,12 +970,19 @@
   }
 
   function drawBackground() {
-    // Deep sunlit ocean gradient
+    // Deep sunlit ocean gradient (shifts deeper in Level 2)
     const grad = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    grad.addColorStop(0, "#155e75");
-    grad.addColorStop(0.28, "#0e4359");
-    grad.addColorStop(0.65, "#0a2a3d");
-    grad.addColorStop(1, "#071826");
+    if (state.level === 2) {
+      grad.addColorStop(0, "#183e66");
+      grad.addColorStop(0.32, "#102c4d");
+      grad.addColorStop(0.7, "#0b1d36");
+      grad.addColorStop(1, "#061020");
+    } else {
+      grad.addColorStop(0, "#155e75");
+      grad.addColorStop(0.28, "#0e4359");
+      grad.addColorStop(0.65, "#0a2a3d");
+      grad.addColorStop(1, "#071826");
+    }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -1112,6 +1161,18 @@
     ctx.roundRect(-9, 1, 22, 4, 2);
     ctx.fill();
 
+    // Soft underwater headlamp cone in front of visor
+    const beamGrad = ctx.createLinearGradient(12, -10, 120, -10);
+    beamGrad.addColorStop(0, p.alloy === "coral" ? "rgba(255, 160, 130, 0.25)" : "rgba(255, 224, 138, 0.25)");
+    beamGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(12, -12);
+    ctx.lineTo(125, -42);
+    ctx.lineTo(125, 22);
+    ctx.closePath();
+    ctx.fill();
+
     // Glowing glass visor
     const visorGrad = ctx.createRadialGradient(8, -12, 1, 7, -10, 9);
     visorGrad.addColorStop(0, "#ffffff");
@@ -1131,18 +1192,36 @@
       ctx.translate(e.x, e.y);
 
       if (e.kind === "hazard") {
+        ctx.rotate(state.ambientTime * 2.2);
+        ctx.shadowColor = "rgba(255, 92, 108, 0.55)";
+        ctx.shadowBlur = 10;
         ctx.fillStyle = COLORS.hazard;
+        ctx.strokeStyle = "#ff7885";
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(0, -e.radius);
-        ctx.lineTo(e.radius, 0);
-        ctx.lineTo(0, e.radius);
-        ctx.lineTo(-e.radius, 0);
+        const spikes = 8;
+        for (let i = 0; i < spikes * 2; i += 1) {
+          const r = i % 2 === 0 ? e.radius + 3 : e.radius * 0.55;
+          const a = (Math.PI * i) / spikes;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
       } else {
+        const pulse = 1 + Math.sin(state.ambientTime * 6 + e.x * 0.05) * 0.12;
+        ctx.shadowColor = COLORS[e.kind];
+        ctx.shadowBlur = 14;
         ctx.fillStyle = COLORS[e.kind];
         ctx.beginPath();
-        ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+        ctx.arc(0, 0, e.radius * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.globalAlpha = 0.75;
+        ctx.beginPath();
+        ctx.arc(-e.radius * 0.25, -e.radius * 0.25, e.radius * 0.35, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1464,6 +1543,19 @@
   }
 
   function drawFeedbacks() {
+    for (const pt of state.particles) {
+      const alpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pt.color;
+      ctx.shadowColor = pt.color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     for (const f of state.feedbacks) {
       const alpha = Math.max(0, f.life / f.maxLife);
       ctx.save();
@@ -1582,6 +1674,14 @@
   }
 
   window.addEventListener("keydown", (event) => {
+    if (
+      event.code === "ArrowUp" ||
+      event.code === "ArrowDown" ||
+      event.code === "ArrowLeft" ||
+      event.code === "ArrowRight"
+    ) {
+      event.preventDefault();
+    }
     if (event.code === "KeyQ" || event.code === "Minus") {
       adjustTemperature(-5);
       return;
@@ -1604,6 +1704,10 @@
 
   window.addEventListener("keyup", (event) => {
     keys.delete(event.code);
+  });
+
+  window.addEventListener("blur", () => {
+    keys.clear();
   });
 
   startBtn.addEventListener("click", resetGame);

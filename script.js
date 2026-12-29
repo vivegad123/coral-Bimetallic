@@ -38,7 +38,24 @@
     autoTemp: false,
     player: createPlayer(),
     entities: [],
+    balance: createBalance(),
   };
+
+  function createBalance() {
+    return {
+      cx: WIDTH * 0.5,
+      cy: HEIGHT - 82,
+      halfLen: 120,
+      angle: 0, // radians
+      angVel: 0,
+      crystalPos: 0, // -halfLen to +halfLen along beam
+      crystalVel: 0,
+      crystalRadius: 15,
+      shattered: false,
+      currentTimer: 0,
+      currentForce: 0,
+    };
+  }
 
   // Precomputed underwater scenery for smooth 60fps rendering
   const scenery = createScenery();
@@ -132,6 +149,7 @@
     state.spawnTimer = 0;
     state.player = createPlayer();
     state.entities = [];
+    state.balance = createBalance();
     scoreEl.textContent = "0";
     alloyStateEl.textContent = "Coral";
     overlay.classList.add("hidden");
@@ -321,6 +339,59 @@
           return;
         }
       }
+    }
+
+    // Update tilting beam & fragile crystal payload
+    updateBalance(dt);
+  }
+
+  function updateBalance(dt) {
+    const b = state.balance;
+    if (b.shattered) return;
+
+    // Gentle shifting underwater currents nudge the crystal
+    b.currentTimer -= dt;
+    if (b.currentTimer <= 0) {
+      b.currentForce = (Math.random() - 0.5) * 42;
+      b.currentTimer = 1.6 + Math.random() * 1.4;
+    }
+
+    // Two-node circuit drives the tilting beam:
+    // Circuit A (<= 0°C) tilts left, Circuit B (>= 60°C) tilts right
+    const circuitA = state.currentTemp <= 0;
+    const circuitB = state.currentTemp >= 60;
+    let targetAngle = b.angle * 0.96; // gentle self-centering damping
+    if (circuitA) targetAngle = -0.34;
+    else if (circuitB) targetAngle = 0.34;
+    else targetAngle = ((state.currentTemp - 20) / 80) * 0.14;
+
+    // Explorer nudging near the beam also tilts it slightly
+    const p = state.player;
+    if (Math.abs(p.y - b.cy) < 90 && Math.abs(p.x - b.cx) < b.halfLen + 30) {
+      targetAngle += ((p.x - b.cx) / b.halfLen) * 0.12;
+    }
+
+    b.angle += (targetAngle - b.angle) * Math.min(1, dt * 4.2);
+
+    // Crystal slides under gravity along the tilted beam + underwater current
+    const gravityAccel = Math.sin(b.angle) * 260;
+    b.crystalVel += (gravityAccel + b.currentForce) * dt;
+    b.crystalVel *= Math.exp(-1.4 * dt); // smooth water drag on crystal
+    b.crystalPos += b.crystalVel * dt;
+
+    // Check if the fragile crystal fell off either end
+    if (Math.abs(b.crystalPos) > b.halfLen - 8) {
+      b.shattered = true;
+      overlayTitle.textContent = "Crystal Shattered!";
+      overlayText.textContent = `The fragile crystal fell off the beam! Final Score: ${state.score}.`;
+      startBtn.textContent = "Restart";
+      state.mode = "gameover";
+      if (state.score > state.bestScore) {
+        state.bestScore = state.score;
+        localStorage.setItem("coralBimetallicBest", String(state.bestScore));
+        bestScoreEl.textContent = String(state.bestScore);
+      }
+      overlay.classList.remove("hidden");
     }
   }
 
@@ -917,8 +988,100 @@
     ctx.restore();
   }
 
+  function drawBalance() {
+    const b = state.balance;
+    ctx.save();
+    ctx.translate(b.cx, b.cy);
+
+    // Fulcrum / pivot pedestal
+    ctx.fillStyle = "#1d394b";
+    ctx.strokeStyle = COLORS.brass;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 4);
+    ctx.lineTo(-22, 42);
+    ctx.lineTo(22, 42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Tilting beam
+    ctx.save();
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = "#2b4d63";
+    ctx.strokeStyle = COLORS.brass;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-b.halfLen, -7, b.halfLen * 2, 14, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Brass end-stops
+    ctx.fillStyle = COLORS.coral;
+    ctx.beginPath();
+    ctx.arc(-b.halfLen + 6, 0, 5, 0, Math.PI * 2);
+    ctx.arc(b.halfLen - 6, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Center safe-zone marker
+    ctx.strokeStyle = "rgba(114, 245, 230, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-26, -7);
+    ctx.lineTo(26, -7);
+    ctx.stroke();
+
+    // Fragile glowing crystal payload
+    if (!b.shattered) {
+      const danger = Math.min(1, Math.abs(b.crystalPos) / (b.halfLen - 16));
+      const glowColor = danger > 0.7 ? "#ff5c6c" : "#6bf7f0";
+      ctx.save();
+      ctx.translate(b.crystalPos, -24);
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur = 16 + danger * 10;
+
+      // Crystal outer diamond silhouette
+      ctx.fillStyle = danger > 0.7 ? "#ff9aa4" : "#b8fffc";
+      ctx.strokeStyle = glowColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -19);
+      ctx.lineTo(13, -3);
+      ctx.lineTo(9, 15);
+      ctx.lineTo(0, 17);
+      ctx.lineTo(-9, 15);
+      ctx.lineTo(-13, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner crystal facet highlight
+      ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(5, -3);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(-5, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // Pivot pin
+    ctx.fillStyle = COLORS.brass;
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
+    drawBalance();
     drawEntities();
     drawPlayer();
     drawBimetallicStrip();

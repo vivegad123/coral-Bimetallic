@@ -46,7 +46,16 @@
     feedbacks: [],
     hitFlash: 0,
     collisionCooldown: 0,
+    level1: createLevel1(),
   };
+
+  function createLevel1() {
+    return {
+      nodeALatched: false,
+      nodeBLatched: false,
+      completed: false,
+    };
+  }
 
   function addFeedback(x, y, text, color) {
     state.feedbacks.push({
@@ -172,6 +181,7 @@
     state.feedbacks = [];
     state.hitFlash = 0;
     state.collisionCooldown = 0;
+    state.level1 = createLevel1();
     scoreEl.textContent = "0";
     alloyStateEl.textContent = "Coral";
     overlay.classList.add("hidden");
@@ -360,6 +370,24 @@
           endGame();
           return;
         }
+      }
+    }
+
+    // Update Level 1 circuit latch tutorial progression
+    if (!state.level1.completed) {
+      if (!state.level1.nodeALatched && state.currentTemp <= 0) {
+        state.level1.nodeALatched = true;
+        addFeedback(186, 44, "Node A Latched!", "#4de8ff");
+      }
+      if (!state.level1.nodeBLatched && state.currentTemp >= 60) {
+        state.level1.nodeBLatched = true;
+        addFeedback(180, 108, "Node B Latched!", "#ffb347");
+      }
+      if (state.level1.nodeALatched && state.level1.nodeBLatched) {
+        state.level1.completed = true;
+        state.score += 100;
+        scoreEl.textContent = String(state.score);
+        addFeedback(WIDTH * 0.5, 110, "Circuit Latch Complete! +100", "#72f5e6");
       }
     }
 
@@ -1228,6 +1256,52 @@
     }
   }
 
+  function drawLevel1Guide() {
+    const l1 = state.level1;
+    const x = WIDTH - 296;
+    const y = 14;
+    const w = 282;
+    const h = 92;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 22, 34, 0.72)";
+    ctx.strokeStyle = l1.completed
+      ? "rgba(114, 245, 230, 0.7)"
+      : "rgba(224, 179, 84, 0.35)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = l1.completed ? "#72f5e6" : "#e0b354";
+    ctx.fillText(
+      l1.completed
+        ? "LEVEL 1 COMPLETE — LATCH ACTIVE ✓"
+        : "LEVEL 1: ACTIVATE CIRCUIT LATCH",
+      x + 14,
+      y + 22
+    );
+
+    ctx.font = "11px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = l1.nodeALatched ? "#4de8ff" : "#c2d6e3";
+    ctx.fillText(
+      `${l1.nodeALatched ? "☑" : "☐"} Cool to ≤ 0°C (Q) → Latch Node A`,
+      x + 14,
+      y + 46
+    );
+
+    ctx.fillStyle = l1.nodeBLatched ? "#ffb347" : "#c2d6e3";
+    ctx.fillText(
+      `${l1.nodeBLatched ? "☑" : "☐"} Heat to ≥ 60°C (E) → Latch Node B`,
+      x + 14,
+      y + 68
+    );
+
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawBarriers();
@@ -1235,6 +1309,7 @@
     drawEntities();
     drawPlayer();
     drawBimetallicStrip();
+    drawLevel1Guide();
     drawFeedbacks();
   }
 

@@ -14,6 +14,102 @@
   const tempDownBtn = document.getElementById("temp-down-btn");
   const tempUpBtn = document.getElementById("temp-up-btn");
   const autoTempBtn = document.getElementById("auto-temp-btn");
+  const muteBtn = document.getElementById("mute-btn");
+
+  // Procedural Web Audio API underwater sound engine (no external files needed)
+  const audio = {
+    ctx: null,
+    masterGain: null,
+    muted: false,
+    bgStarted: false,
+    moveCooldown: 0,
+  };
+
+  function ensureAudio() {
+    if (!audio.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return false;
+      audio.ctx = new AudioCtx();
+      audio.masterGain = audio.ctx.createGain();
+      audio.masterGain.gain.value = audio.muted ? 0 : 0.35;
+      audio.masterGain.connect(audio.ctx.destination);
+    }
+    if (audio.ctx.state === "suspended") {
+      audio.ctx.resume();
+    }
+    if (!audio.bgStarted) {
+      startUnderwaterMusic();
+      audio.bgStarted = true;
+    }
+    return true;
+  }
+
+  function startUnderwaterMusic() {
+    if (!audio.ctx) return;
+    const now = audio.ctx.currentTime;
+    const filter = audio.ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 340;
+    filter.connect(audio.masterGain);
+
+    // Gentle ocean drone pad (two detuned warm sine waves + slow LFO)
+    const freqs = [110, 164.81, 220];
+    freqs.forEach((f, idx) => {
+      const osc = audio.ctx.createOscillator();
+      const gain = audio.ctx.createGain();
+      osc.type = idx === 0 ? "sine" : "triangle";
+      osc.frequency.setValueAtTime(f, now);
+      gain.gain.value = idx === 0 ? 0.14 : 0.05;
+      osc.connect(gain);
+      gain.connect(filter);
+      osc.start();
+    });
+
+    const lfo = audio.ctx.createOscillator();
+    const lfoGain = audio.ctx.createGain();
+    lfo.frequency.value = 0.14;
+    lfoGain.gain.value = 120;
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+    lfo.start();
+  }
+
+  function playTone(freqStart, freqEnd, duration, type = "sine", volume = 0.2) {
+    if (audio.muted || !audio.ctx) return;
+    const now = audio.ctx.currentTime;
+    const osc = audio.ctx.createOscillator();
+    const gain = audio.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(audio.masterGain);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playMoveSound() {
+    if (audio.moveCooldown > 0 || audio.muted || !audio.ctx) return;
+    playTone(180 + Math.random() * 60, 290, 0.11, "sine", 0.04);
+    audio.moveCooldown = 0.22;
+  }
+
+  function playCollisionSound(kind) {
+    if (kind === "coral") {
+      playTone(160, 85, 0.14, "sine", 0.18);
+    } else if (kind === "barrier") {
+      playTone(220, 95, 0.18, "triangle", 0.22);
+    } else if (kind === "crystal") {
+      playTone(520, 140, 0.35, "sawtooth", 0.16);
+    }
+  }
+
+  function playCircuitSound() {
+    playTone(440, 660, 0.16, "triangle", 0.2);
+    setTimeout(() => playTone(660, 880, 0.24, "sine", 0.22), 90);
+  }
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
@@ -187,6 +283,7 @@
   }
 
   function resetGame() {
+    ensureAudio();
     state.mode = "playing";
     state.score = 0;
     state.elapsed = 0;
@@ -310,6 +407,8 @@
     if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
     if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
 
+    if (audio.moveCooldown > 0) audio.moveCooldown -= dt;
+
     if (dx !== 0 || dy !== 0) {
       const len = Math.hypot(dx, dy);
       dx /= len;
@@ -317,6 +416,7 @@
       p.vx += dx * p.accel * dt;
       p.vy += dy * p.accel * dt;
       if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
+      playMoveSound();
     }
 
     // Smooth underwater drag
@@ -410,6 +510,7 @@
         l1.successBannerText = `✓ Success! Circuit A Activated (+100)`;
         l1.successBannerTimer = 2.6;
         addFeedback(WIDTH * 0.5, 110, l1.successBannerText, "#4de8ff");
+        playCircuitSound();
       } else if (l1.challengeIndex === 1 && state.currentTemp >= heatTarget) {
         l1.nodeBLatched = true;
         l1.challengeIndex = 2;
@@ -418,6 +519,7 @@
         l1.successBannerText = `✓ Success! Circuit B Activated (+100)`;
         l1.successBannerTimer = 2.6;
         addFeedback(WIDTH * 0.5, 110, l1.successBannerText, "#ffb347");
+        playCircuitSound();
       } else if (l1.challengeIndex === 2) {
         if (state.currentTemp >= holdMin && state.currentTemp <= holdMax) {
           l1.eqTimer += dt;
@@ -503,6 +605,7 @@
         p.vy = ny * 130;
         if (state.collisionCooldown <= 0) {
           addFeedback(p.x, p.y - 24, "Coral Bump!", c.color);
+          playCollisionSound("coral");
           state.hitFlash = 0.5;
           state.collisionCooldown = 0.4;
         }
@@ -525,6 +628,7 @@
         p.vy = ny * 150;
         if (state.collisionCooldown <= 0) {
           addFeedback(closestX, closestY - 12, "Barrier Hit!", "#ffd166");
+          playCollisionSound("barrier");
           state.hitFlash = 0.6;
           state.collisionCooldown = 0.35;
         }
@@ -592,6 +696,7 @@
       state.level1.eqTimer = 0;
       state.hitFlash = 0.75;
       addFeedback(b.cx, b.cy - 44, "Crystal Dropped! Challenge Reset", "#ff5c6c");
+      playCollisionSound("crystal");
       state.level1.successBannerText = "⚠ Crystal fell! Hold steady & try again.";
       state.level1.successBannerTimer = 2.4;
     }
@@ -1468,6 +1573,15 @@
   autoTempBtn.addEventListener("click", () => {
     state.autoTemp = !state.autoTemp;
     autoTempBtn.classList.toggle("active", state.autoTemp);
+  });
+
+  muteBtn.addEventListener("click", () => {
+    ensureAudio();
+    audio.muted = !audio.muted;
+    if (audio.masterGain) {
+      audio.masterGain.gain.value = audio.muted ? 0 : 0.35;
+    }
+    muteBtn.textContent = audio.muted ? "🔇 Muted" : "🔊 Sound";
   });
 
   requestAnimationFrame(loop);

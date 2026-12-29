@@ -143,46 +143,106 @@ canvas {
   position: absolute;
   inset: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
   text-align: center;
-  background: rgba(8, 18, 26, 0.78);
-  padding: 24px;
-  transition: opacity 0.2s ease;
+  background: radial-gradient(circle at top, rgba(16, 68, 92, 0.45), rgba(6, 16, 26, 0.78));
+  backdrop-filter: blur(4px);
+  padding: 20px;
+  transition: opacity 0.25s ease;
 }
 
 .overlay.hidden {
   display: none;
 }
 
-.overlay h2 {
-  font-size: 2rem;
-  color: var(--brass);
+.start-card {
+  max-width: 500px;
+  width: 100%;
+  background: linear-gradient(160deg, rgba(14, 42, 60, 0.9), rgba(8, 22, 34, 0.92));
+  border: 1.5px solid rgba(114, 245, 230, 0.35);
+  border-radius: 18px;
+  padding: 28px 30px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), 0 0 28px rgba(68, 229, 211, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
 }
 
-.overlay p {
-  max-width: 480px;
-  line-height: 1.5;
-  color: var(--text-muted);
+.start-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #72f5e6;
+  background: rgba(114, 245, 230, 0.12);
+  border: 1px solid rgba(114, 245, 230, 0.35);
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+
+.overlay h2 {
+  font-size: 2.3rem;
+  letter-spacing: 0.03em;
+  background: linear-gradient(90deg, var(--coral), var(--brass), #72f5e6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.start-subtitle {
+  max-width: 420px;
+  line-height: 1.45;
+  font-size: 0.95rem;
+  color: #c2d6e3;
+}
+
+.instructions {
+  list-style: none;
+  width: 100%;
+  text-align: left;
+  background: rgba(6, 18, 28, 0.55);
+  border: 1px solid rgba(224, 179, 84, 0.22);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: #b7ccd9;
+}
+
+.instructions kbd {
+  background: rgba(224, 179, 84, 0.18);
+  border: 1px solid rgba(224, 179, 84, 0.45);
+  color: var(--brass);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 0.8rem;
+  font-family: inherit;
+  font-weight: 600;
 }
 
 .overlay button {
-  padding: 10px 26px;
-  font-size: 1rem;
-  font-weight: 600;
+  margin-top: 4px;
+  padding: 12px 34px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   border: none;
-  border-radius: 8px;
+  border-radius: 999px;
   cursor: pointer;
-  color: #0b1620;
+  color: #08151f;
   background: linear-gradient(135deg, var(--coral), var(--brass));
-  transition: transform 0.12s ease, filter 0.12s ease;
+  box-shadow: 0 8px 22px rgba(255, 107, 87, 0.35);
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
 }
 
 .overlay button:hover {
-  transform: translateY(-1px);
+  transform: translateY(-2px);
   filter: brightness(1.08);
+  box-shadow: 0 12px 26px rgba(224, 179, 84, 0.42);
 }
 
 .overlay button:active {

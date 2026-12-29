@@ -30,12 +30,20 @@
       <canvas id="gameCanvas" width="960" height="540"></canvas>
 
       <div id="overlay" class="overlay">
-        <h2 id="overlay-title">Coral Bimetallic</h2>
-        <p id="overlay-text">
-          Move with <strong>Arrow Keys / WASD</strong>. Press <strong>Space</strong> to toggle Coral / Brass alloy.<br />
-          Collect matching energy nodes and avoid hazards.
-        </p>
-        <button id="start-btn" type="button">Start Game</button>
+        <div class="start-card">
+          <div class="start-badge">Underwater Physics Adventure</div>
+          <h2 id="overlay-title">Coral Bimetallic</h2>
+          <p id="overlay-text" class="start-subtitle">
+            Explore the glowing reef, bend the bimetallic strip, activate circuits, and keep the fragile crystal balanced!
+          </p>
+          <ul class="instructions">
+            <li><kbd>Arrow Keys</kbd> / <kbd>WASD</kbd> — Swim smoothly across the reef</li>
+            <li><kbd>Space</kbd> — Toggle <strong>Coral</strong> / <strong>Brass</strong> alloy</li>
+            <li><kbd>Q</kbd> / <kbd>E</kbd> — Cool or heat the bimetallic strip</li>
+            <li>Touch <strong>Switch A / B</strong> &amp; balance the crystal on the beam</li>
+          </ul>
+          <button id="start-btn" type="button">Start Dive</button>
+        </div>
       </div>
     </div>
   </div>

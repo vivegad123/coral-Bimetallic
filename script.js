@@ -39,7 +39,26 @@
     player: createPlayer(),
     entities: [],
     balance: createBalance(),
+    barriers: [
+      { x: 255, y: 270, w: 28, h: 120 },
+      { x: 677, y: 250, w: 28, h: 120 },
+    ],
+    feedbacks: [],
+    hitFlash: 0,
+    collisionCooldown: 0,
   };
+
+  function addFeedback(x, y, text, color) {
+    state.feedbacks.push({
+      x,
+      y,
+      text,
+      color,
+      life: 1.0,
+      maxLife: 1.0,
+      ringR: 12,
+    });
+  }
 
   function createBalance() {
     return {
@@ -150,6 +169,9 @@
     state.player = createPlayer();
     state.entities = [];
     state.balance = createBalance();
+    state.feedbacks = [];
+    state.hitFlash = 0;
+    state.collisionCooldown = 0;
     scoreEl.textContent = "0";
     alloyStateEl.textContent = "Coral";
     overlay.classList.add("hidden");
@@ -343,6 +365,82 @@
 
     // Update tilting beam & fragile crystal payload
     updateBalance(dt);
+
+    // Update collision detection with corals, barriers & circuit switches
+    updateWorldCollisions(dt);
+
+    // Update floating collision feedback texts & rings
+    for (let i = state.feedbacks.length - 1; i >= 0; i -= 1) {
+      const f = state.feedbacks[i];
+      f.life -= dt;
+      f.y -= 28 * dt;
+      f.ringR += 48 * dt;
+      if (f.life <= 0) state.feedbacks.splice(i, 1);
+    }
+    if (state.hitFlash > 0) state.hitFlash = Math.max(0, state.hitFlash - dt * 2.5);
+    if (state.collisionCooldown > 0) state.collisionCooldown -= dt;
+  }
+
+  function updateWorldCollisions(dt) {
+    const p = state.player;
+
+    // 1. Coral collisions (gentle bounce back)
+    for (const c of scenery.corals) {
+      const coralRadius = 22 * c.scale;
+      const dx = p.x - c.x;
+      const dy = p.y - (c.y - 16 * c.scale);
+      const dist = Math.hypot(dx, dy);
+      const minDist = p.radius + coralRadius;
+      if (dist < minDist && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        p.x += nx * (minDist - dist);
+        p.y += ny * (minDist - dist);
+        p.vx = nx * 130;
+        p.vy = ny * 130;
+        if (state.collisionCooldown <= 0) {
+          addFeedback(p.x, p.y - 24, "Coral Bump!", c.color);
+          state.hitFlash = 0.5;
+          state.collisionCooldown = 0.4;
+        }
+      }
+    }
+
+    // 2. Barrier collisions (solid AABB vs circle)
+    for (const br of state.barriers) {
+      const closestX = Math.max(br.x, Math.min(p.x, br.x + br.w));
+      const closestY = Math.max(br.y, Math.min(p.y, br.y + br.h));
+      const dx = p.x - closestX;
+      const dy = p.y - closestY;
+      const dist = Math.hypot(dx, dy);
+      if (dist < p.radius && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        p.x += nx * (p.radius - dist);
+        p.y += ny * (p.radius - dist);
+        p.vx = nx * 150;
+        p.vy = ny * 150;
+        if (state.collisionCooldown <= 0) {
+          addFeedback(closestX, closestY - 12, "Barrier Hit!", "#ffd166");
+          state.hitFlash = 0.6;
+          state.collisionCooldown = 0.35;
+        }
+      }
+    }
+
+    // 3. Circuit switch collisions (Node A = Cool, Node B = Heat)
+    const switches = [
+      { x: 186, y: 44, temp: -10, label: "Switch A: Cooling!", color: "#4de8ff" },
+      { x: 180, y: 108, temp: 80, label: "Switch B: Heating!", color: "#ffb347" },
+    ];
+    for (const sw of switches) {
+      const dist = Math.hypot(p.x - sw.x, p.y - sw.y);
+      if (dist < p.radius + 10 && state.collisionCooldown <= 0) {
+        setTemperature(sw.temp);
+        addFeedback(sw.x + 12, sw.y - 10, sw.label, sw.color);
+        state.collisionCooldown = 0.5;
+      }
+    }
   }
 
   function updateBalance(dt) {
@@ -1079,12 +1177,65 @@
     ctx.restore();
   }
 
+  function drawBarriers() {
+    for (const br of state.barriers) {
+      ctx.save();
+      ctx.fillStyle = "#1f3e52";
+      ctx.strokeStyle = COLORS.brass;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(br.x, br.y, br.w, br.h, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Coral warning stripes
+      ctx.fillStyle = "rgba(255, 107, 87, 0.35)";
+      for (let sy = br.y + 16; sy < br.y + br.h - 14; sy += 24) {
+        ctx.fillRect(br.x + 5, sy, br.w - 10, 8);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawFeedbacks() {
+    for (const f of state.feedbacks) {
+      const alpha = Math.max(0, f.life / f.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Expanding collision ring
+      ctx.strokeStyle = f.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y + 12, f.ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Floating feedback label
+      ctx.font = "700 13px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#08121a";
+      ctx.fillText(f.text, f.x + 1, f.y + 1);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    }
+
+    if (state.hitFlash > 0) {
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 107, 87, ${state.hitFlash * 0.22})`;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      ctx.restore();
+    }
+  }
+
   function render() {
     drawBackground();
+    drawBarriers();
     drawBalance();
     drawEntities();
     drawPlayer();
     drawBimetallicStrip();
+    drawFeedbacks();
   }
 
   function loop(timestamp) {

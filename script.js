@@ -572,27 +572,28 @@
       targetAngle += ((p.x - b.cx) / b.halfLen) * 0.12;
     }
 
-    b.angle += (targetAngle - b.angle) * Math.min(1, dt * 4.2);
+    const prevAngle = b.angle;
+    b.angle += (targetAngle - b.angle) * Math.min(1, dt * 4.5);
+    b.angVel = (b.angle - prevAngle) / Math.max(0.001, dt);
 
-    // Crystal slides under gravity along the tilted beam + underwater current
-    const gravityAccel = Math.sin(b.angle) * 260;
-    b.crystalVel += (gravityAccel + b.currentForce) * dt;
-    b.crystalVel *= Math.exp(-1.4 * dt); // smooth water drag on crystal
+    // Crystal responds to beam tilt gravity + beam angular acceleration + underwater current
+    const gravityAccel = Math.sin(b.angle) * 270;
+    const beamImpulse = b.angVel * 55;
+    b.crystalVel += (gravityAccel + beamImpulse + b.currentForce) * dt;
+    b.crystalVel *= Math.exp(-1.55 * dt); // smooth water drag on crystal
     b.crystalPos += b.crystalVel * dt;
 
-    // Check if the fragile crystal fell off either end
+    // If the fragile crystal falls off either end, reset the current challenge
     if (Math.abs(b.crystalPos) > b.halfLen - 8) {
-      b.shattered = true;
-      overlayTitle.textContent = "Crystal Shattered!";
-      overlayText.textContent = `The fragile crystal fell off the beam! Final Score: ${state.score}.`;
-      startBtn.textContent = "Restart";
-      state.mode = "gameover";
-      if (state.score > state.bestScore) {
-        state.bestScore = state.score;
-        localStorage.setItem("coralBimetallicBest", String(state.bestScore));
-        bestScoreEl.textContent = String(state.bestScore);
-      }
-      overlay.classList.remove("hidden");
+      b.crystalPos = 0;
+      b.crystalVel = 0;
+      b.angle = 0;
+      b.angVel = 0;
+      state.level1.eqTimer = 0;
+      state.hitFlash = 0.75;
+      addFeedback(b.cx, b.cy - 44, "Crystal Dropped! Challenge Reset", "#ff5c6c");
+      state.level1.successBannerText = "⚠ Crystal fell! Hold steady & try again.";
+      state.level1.successBannerTimer = 2.4;
     }
   }
 

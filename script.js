@@ -343,6 +343,20 @@
     overlay.classList.add("hidden");
   }
 
+  function triggerVictory() {
+    state.mode = "gameover";
+    if (state.score > state.bestScore) {
+      state.bestScore = state.score;
+      localStorage.setItem("coralBimetallicBest", String(state.bestScore));
+      bestScoreEl.textContent = String(state.bestScore);
+    }
+    setActionMessage("Victory! All reef objectives completed.");
+    overlayTitle.textContent = "Victory!";
+    overlayText.textContent = `You mastered both reef levels and stabilized the bimetallic circuits! Final Score: ${state.score} • Best: ${state.bestScore}.`;
+    startBtn.textContent = "Play Again";
+    overlay.classList.remove("hidden");
+  }
+
   function endGame() {
     state.mode = "gameover";
     if (state.score > state.bestScore) {
@@ -350,6 +364,7 @@
       localStorage.setItem("coralBimetallicBest", String(state.bestScore));
       bestScoreEl.textContent = String(state.bestScore);
     }
+    setActionMessage("Mission failed — Press Restart to try again.");
     overlayTitle.textContent = "Game Over";
     overlayText.textContent = `Final Score: ${state.score}. Press Restart to dive back in.`;
     startBtn.textContent = "Restart";
@@ -580,6 +595,7 @@
               l1.successBannerText = "✓ Level 2 Complete! Reef Mastered (+150)";
               l1.successBannerTimer = 4.5;
               addFeedback(WIDTH * 0.5, 110, "Level 2 Complete! +150", "#72f5e6");
+              triggerVictory();
             }
           }
         } else {

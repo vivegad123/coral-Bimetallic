@@ -717,8 +717,8 @@
 
   function drawBimetallicStrip() {
     const anchorX = 34;
-    const anchorY = 64;
-    const length = 150;
+    const anchorY = 74;
+    const length = 148;
     const halfThick = 5;
     const segments = 28;
 
@@ -747,7 +747,103 @@
       pts.push({ x: px, y: py, nx, ny });
     }
 
+    const tip = pts[pts.length - 1];
+
+    // Two-node electrical circuit contacts
+    const nodeA = { x: 186, y: 44, label: "A", color: "#4de8ff" }; // Cool / Upper contact
+    const nodeB = { x: 180, y: 108, label: "B", color: "#ffb347" }; // Heat / Lower contact
+    const circuitA = state.currentTemp <= 0;
+    const circuitB = state.currentTemp >= 60;
+
     ctx.save();
+
+    // Backing panel for readability over the reef
+    ctx.fillStyle = "rgba(8, 22, 34, 0.72)";
+    ctx.strokeStyle =
+      circuitA
+        ? "rgba(77, 232, 255, 0.55)"
+        : circuitB
+        ? "rgba(255, 179, 71, 0.55)"
+        : "rgba(224, 179, 84, 0.3)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(14, 14, 248, 134, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Title & live temperature label
+    ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#c9dce8";
+    ctx.fillText(`BIMETALLIC CIRCUIT  •  ${Math.round(state.currentTemp)}°C`, 26, 31);
+
+    // Status text
+    ctx.font = "10px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = circuitA ? nodeA.color : circuitB ? nodeB.color : "#9eb3c2";
+    const statusText = circuitA
+      ? "Circuit A CLOSED — Cool contact active"
+      : circuitB
+      ? "Circuit B CLOSED — Heat contact active"
+      : "Circuits OPEN — Bend strip to A (≤0°C) or B (≥60°C)";
+    ctx.fillText(statusText, 24, 139);
+
+    // Draw circuit wires from nodes to right-side terminals
+    const wireDashOffset = -(state.ambientTime * 28);
+    function drawCircuitWire(node, targetY, active) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(node.x + 6, node.y);
+      ctx.lineTo(222, node.y);
+      ctx.lineTo(222, targetY);
+      ctx.lineTo(240, targetY);
+      ctx.strokeStyle = active ? node.color : "rgba(158, 179, 194, 0.35)";
+      ctx.lineWidth = active ? 2.5 : 1.5;
+      if (active) {
+        ctx.shadowColor = node.color;
+        ctx.shadowBlur = 10;
+        ctx.setLineDash([6, 4]);
+        ctx.lineDashOffset = wireDashOffset;
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Contact node circle
+      ctx.save();
+      if (active) {
+        ctx.shadowColor = node.color;
+        ctx.shadowBlur = 14;
+      }
+      ctx.fillStyle = active ? node.color : "#23394a";
+      ctx.strokeStyle = active ? "#ffffff" : node.color;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Output lamp / terminal on the right
+      ctx.save();
+      if (active) {
+        ctx.shadowColor = node.color;
+        ctx.shadowBlur = 16;
+      }
+      ctx.fillStyle = active ? node.color : "#182b3a";
+      ctx.strokeStyle = active ? "#ffffff" : "rgba(158, 179, 194, 0.5)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(246, targetY, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Node label
+      ctx.font = "600 9px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = active ? "#ffffff" : node.color;
+      ctx.fillText(node.label, node.x - 3, node.y + 3);
+    }
+
+    drawCircuitWire(nodeA, 50, circuitA);
+    drawCircuitWire(nodeB, 98, circuitB);
 
     // Subtle thermal glow behind strip
     const heatRatio = Math.max(0, Math.min(1, (state.currentTemp - 20) / 80));
@@ -758,30 +854,6 @@
         : coldRatio > 0.05
         ? `rgba(105, 225, 255, ${0.18 + coldRatio * 0.4})`
         : "rgba(255, 255, 255, 0.08)";
-
-    // Backing panel for readability over the reef
-    ctx.fillStyle = "rgba(8, 22, 34, 0.62)";
-    ctx.strokeStyle = "rgba(224, 179, 84, 0.3)";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(14, 14, 210, 126, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    // Title & live temperature label
-    ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillStyle = "#c9dce8";
-    ctx.fillText(`BIMETALLIC STRIP  •  ${Math.round(state.currentTemp)}°C`, 26, 32);
-
-    ctx.font = "10px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillStyle = "#9eb3c2";
-    const statusText =
-      deltaT > 6
-        ? "Heated: Brass expands → bends down"
-        : deltaT < -6
-        ? "Cooled: Brass contracts → bends up"
-        : "Neutral: Straight at 20°C";
-    ctx.fillText(statusText, 26, 129);
 
     ctx.shadowColor = glowColor;
     ctx.shadowBlur = 14;
@@ -819,6 +891,19 @@
     ctx.fill();
 
     ctx.shadowBlur = 0;
+
+    // Spark at contact tip when a circuit closes
+    if (circuitA || circuitB) {
+      const sparkColor = circuitA ? nodeA.color : nodeB.color;
+      ctx.save();
+      ctx.fillStyle = "#ffffff";
+      ctx.shadowColor = sparkColor;
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, 4 + Math.sin(state.ambientTime * 18) * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Brass mounting clamp on the left
     ctx.fillStyle = "#3a5568";

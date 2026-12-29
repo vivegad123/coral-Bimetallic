@@ -39,15 +39,27 @@
     player: createPlayer(),
     entities: [],
     balance: createBalance(),
-    barriers: [
-      { x: 255, y: 270, w: 28, h: 120 },
-      { x: 677, y: 250, w: 28, h: 120 },
-    ],
+    barriers: createLevelBarriers(1),
     feedbacks: [],
     hitFlash: 0,
     collisionCooldown: 0,
+    level: 1,
     level1: createLevel1(),
   };
+
+  function createLevelBarriers(level) {
+    if (level === 2) {
+      return [
+        { x: 245, y: 240, baseY: 240, w: 30, h: 120, baseW: 30, moveAmp: 75, moveSpeed: 1.35, phase: 0, calcifying: true },
+        { x: 466, y: 200, baseY: 200, w: 30, h: 110, baseW: 30, moveAmp: 90, moveSpeed: 1.6, phase: 2.1, calcifying: true },
+        { x: 688, y: 240, baseY: 240, w: 30, h: 120, baseW: 30, moveAmp: 75, moveSpeed: 1.45, phase: 4.2, calcifying: true },
+      ];
+    }
+    return [
+      { x: 255, y: 270, baseY: 270, w: 28, h: 120, baseW: 28, moveAmp: 0, moveSpeed: 0, phase: 0, calcifying: false },
+      { x: 677, y: 250, baseY: 250, w: 28, h: 120, baseW: 28, moveAmp: 0, moveSpeed: 0, phase: 0, calcifying: false },
+    ];
+  }
 
   function createLevel1() {
     return {
@@ -185,6 +197,8 @@
     state.feedbacks = [];
     state.hitFlash = 0;
     state.collisionCooldown = 0;
+    state.level = 1;
+    state.barriers = createLevelBarriers(1);
     state.level1 = createLevel1();
     scoreEl.textContent = "0";
     alloyStateEl.textContent = "Coral";
@@ -382,36 +396,63 @@
     if (l1.successBannerTimer > 0) l1.successBannerTimer -= dt;
 
     if (!l1.completed) {
-      if (l1.challengeIndex === 0 && state.currentTemp <= 0) {
+      const coolTarget = state.level === 2 ? -10 : 0;
+      const heatTarget = state.level === 2 ? 80 : 60;
+      const holdMin = state.level === 2 ? 38 : 15;
+      const holdMax = state.level === 2 ? 44 : 25;
+      const holdReq = state.level === 2 ? 2.0 : 1.5;
+
+      if (l1.challengeIndex === 0 && state.currentTemp <= coolTarget) {
         l1.nodeALatched = true;
         l1.challengeIndex = 1;
         state.score += 100;
         scoreEl.textContent = String(state.score);
-        l1.successBannerText = "✓ Success! Circuit A Activated (+100)";
+        l1.successBannerText = `✓ Success! Circuit A Activated (+100)`;
         l1.successBannerTimer = 2.6;
         addFeedback(WIDTH * 0.5, 110, l1.successBannerText, "#4de8ff");
-      } else if (l1.challengeIndex === 1 && state.currentTemp >= 60) {
+      } else if (l1.challengeIndex === 1 && state.currentTemp >= heatTarget) {
         l1.nodeBLatched = true;
         l1.challengeIndex = 2;
         state.score += 100;
         scoreEl.textContent = String(state.score);
-        l1.successBannerText = "✓ Success! Circuit B Activated (+100)";
+        l1.successBannerText = `✓ Success! Circuit B Activated (+100)`;
         l1.successBannerTimer = 2.6;
         addFeedback(WIDTH * 0.5, 110, l1.successBannerText, "#ffb347");
       } else if (l1.challengeIndex === 2) {
-        if (state.currentTemp >= 15 && state.currentTemp <= 25) {
+        if (state.currentTemp >= holdMin && state.currentTemp <= holdMax) {
           l1.eqTimer += dt;
-          if (l1.eqTimer >= 1.5) {
-            l1.completed = true;
+          if (l1.eqTimer >= holdReq) {
             state.score += 150;
             scoreEl.textContent = String(state.score);
-            l1.successBannerText = "✓ All Circuits Activated & Balanced! (+150)";
-            l1.successBannerTimer = 4.0;
-            addFeedback(WIDTH * 0.5, 110, "Circuit Stabilized! +150", "#72f5e6");
+            if (state.level === 1) {
+              // Advance to Level 2!
+              state.level = 2;
+              state.barriers = createLevelBarriers(2);
+              state.level1 = createLevel1();
+              state.level1.successBannerText = "▲ LEVEL 2: Calcifying Tide Barriers!";
+              state.level1.successBannerTimer = 3.5;
+              addFeedback(WIDTH * 0.5, 130, "LEVEL 2 UNLOCKED! +150", "#72f5e6");
+            } else {
+              l1.completed = true;
+              l1.successBannerText = "✓ Level 2 Complete! Reef Mastered (+150)";
+              l1.successBannerTimer = 4.5;
+              addFeedback(WIDTH * 0.5, 110, "Level 2 Complete! +150", "#72f5e6");
+            }
           }
         } else {
           l1.eqTimer = Math.max(0, l1.eqTimer - dt * 0.6);
         }
+      }
+    }
+
+    // Move & calcify tide barriers in Level 2
+    for (const br of state.barriers) {
+      if (br.moveAmp > 0) {
+        br.y = br.baseY + Math.sin(state.ambientTime * br.moveSpeed + br.phase) * br.moveAmp;
+      }
+      if (br.calcifying) {
+        const pulseW = Math.sin(state.ambientTime * 0.8 + br.phase) * 5 + 5;
+        br.w = br.baseW + pulseW;
       }
     }
 
@@ -1240,8 +1281,8 @@
       ctx.fill();
       ctx.stroke();
 
-      // Coral warning stripes
-      ctx.fillStyle = "rgba(255, 107, 87, 0.35)";
+      // Coral / calcified mineral stripes
+      ctx.fillStyle = br.calcifying ? "rgba(180, 245, 255, 0.45)" : "rgba(255, 107, 87, 0.35)";
       for (let sy = br.y + 16; sy < br.y + br.h - 14; sy += 24) {
         ctx.fillRect(br.x + 5, sy, br.w - 10, 8);
       }
@@ -1298,12 +1339,17 @@
     ctx.fill();
     ctx.stroke();
 
+    const coolLabel = state.level === 2 ? "≤ -10°C" : "≤ 0°C";
+    const heatLabel = state.level === 2 ? "≥ 80°C" : "≥ 60°C";
+    const holdLabel = state.level === 2 ? "38–44°C (2.0s)" : "15–25°C (1.5s)";
+    const holdReq = state.level === 2 ? 2.0 : 1.5;
+
     ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillStyle = l1.completed ? "#72f5e6" : "#e0b354";
+    ctx.fillStyle = l1.completed ? "#72f5e6" : state.level === 2 ? "#4de8ff" : "#e0b354";
     ctx.fillText(
       l1.completed
-        ? "ALL CIRCUIT CHALLENGES COMPLETE ✓"
-        : `CIRCUIT CHALLENGE ${l1.challengeIndex + 1} / 3`,
+        ? `LEVEL ${state.level} COMPLETE ✓`
+        : `LEVEL ${state.level} • CHALLENGE ${l1.challengeIndex + 1} / 3`,
       x + 14,
       y + 22
     );
@@ -1311,22 +1357,22 @@
     ctx.font = "11px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = l1.nodeALatched ? "#4de8ff" : "#c2d6e3";
     ctx.fillText(
-      `${l1.nodeALatched ? "☑" : "☐"} 1. Cool to ≤ 0°C (Q) → Node A`,
+      `${l1.nodeALatched ? "☑" : "☐"} 1. Cool to ${coolLabel} (Q) → Node A`,
       x + 14,
       y + 44
     );
 
     ctx.fillStyle = l1.nodeBLatched ? "#ffb347" : "#c2d6e3";
     ctx.fillText(
-      `${l1.nodeBLatched ? "☑" : "☐"} 2. Heat to ≥ 60°C (E) → Node B`,
+      `${l1.nodeBLatched ? "☑" : "☐"} 2. Heat to ${heatLabel} (E) → Node B`,
       x + 14,
       y + 64
     );
 
-    const eqPct = Math.min(100, Math.round((l1.eqTimer / 1.5) * 100));
+    const eqPct = Math.min(100, Math.round((l1.eqTimer / holdReq) * 100));
     ctx.fillStyle = l1.completed ? "#72f5e6" : "#c2d6e3";
     ctx.fillText(
-      `${l1.completed ? "☑" : "☐"} 3. Hold 15–25°C (1.5s) ${l1.challengeIndex === 2 && !l1.completed ? `[${eqPct}%]` : ""}`,
+      `${l1.completed ? "☑" : "☐"} 3. Hold ${holdLabel} ${l1.challengeIndex === 2 && !l1.completed ? `[${eqPct}%]` : ""}`,
       x + 14,
       y + 84
     );

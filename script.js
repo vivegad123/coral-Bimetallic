@@ -27,9 +27,69 @@
     elapsed: 0,
     spawnTimer: 0,
     lastTime: 0,
+    ambientTime: 0,
     player: createPlayer(),
     entities: [],
   };
+
+  // Precomputed underwater scenery for smooth 60fps rendering
+  const scenery = createScenery();
+
+  function createScenery() {
+    const bubbles = Array.from({ length: 34 }, () => ({
+      x: Math.random() * WIDTH,
+      y: Math.random() * HEIGHT,
+      r: 1.5 + Math.random() * 4.5,
+      speed: 14 + Math.random() * 28,
+      wobble: Math.random() * Math.PI * 2,
+      wobbleSpeed: 1.2 + Math.random() * 1.8,
+      alpha: 0.16 + Math.random() * 0.28,
+    }));
+
+    const motes = Array.from({ length: 40 }, () => ({
+      x: Math.random() * WIDTH,
+      y: Math.random() * HEIGHT,
+      r: 1 + Math.random() * 2.2,
+      vx: -6 + Math.random() * 12,
+      vy: -4 + Math.random() * 8,
+      phase: Math.random() * Math.PI * 2,
+      color: Math.random() < 0.5 ? "#72f5e6" : "#ffd27a",
+    }));
+
+    const rays = [
+      { x: WIDTH * 0.14, width: 110, tilt: 0.2, speed: 0.45, phase: 0.2 },
+      { x: WIDTH * 0.34, width: 160, tilt: 0.16, speed: 0.35, phase: 1.4 },
+      { x: WIDTH * 0.56, width: 130, tilt: 0.22, speed: 0.4, phase: 2.6 },
+      { x: WIDTH * 0.78, width: 150, tilt: 0.18, speed: 0.32, phase: 3.9 },
+    ];
+
+    const corals = [
+      // Left shelf glowing corals
+      { x: 58, y: 422, scale: 1.0, type: "branch", color: "#ff6f61", glow: "rgba(255, 111, 97, 0.55)" },
+      { x: 118, y: 446, scale: 0.82, type: "fan", color: "#ff9e5e", glow: "rgba(255, 158, 94, 0.45)" },
+      { x: 175, y: 468, scale: 0.75, type: "tube", color: "#44e5d3", glow: "rgba(68, 229, 211, 0.5)" },
+      // Mid-left floor corals
+      { x: 315, y: 492, scale: 0.9, type: "branch", color: "#f06292", glow: "rgba(240, 98, 146, 0.5)" },
+      { x: 392, y: 506, scale: 0.68, type: "anemone", color: "#ffd166", glow: "rgba(255, 209, 102, 0.48)" },
+      // Mid-right floor corals
+      { x: 580, y: 496, scale: 0.78, type: "tube", color: "#5ef2d6", glow: "rgba(94, 242, 214, 0.5)" },
+      { x: 660, y: 478, scale: 0.95, type: "fan", color: "#ff7f6b", glow: "rgba(255, 127, 107, 0.48)" },
+      // Right shelf glowing corals
+      { x: 785, y: 452, scale: 0.86, type: "branch", color: "#ffb85c", glow: "rgba(255, 184, 92, 0.5)" },
+      { x: 848, y: 428, scale: 1.05, type: "anemone", color: "#ff5c8a", glow: "rgba(255, 92, 138, 0.55)" },
+      { x: 910, y: 406, scale: 0.9, type: "tube", color: "#48e5e5", glow: "rgba(72, 229, 229, 0.5)" },
+    ];
+
+    const kelp = [
+      { x: 34, y: 432, h: 120, segs: 6, phase: 0.1, color: "#1d6f6a" },
+      { x: 242, y: 486, h: 105, segs: 5, phase: 1.3, color: "#185d5c" },
+      { x: 472, y: 516, h: 88, segs: 5, phase: 2.1, color: "#1a6765" },
+      { x: 722, y: 470, h: 112, segs: 6, phase: 3.0, color: "#1c6b66" },
+      { x: 938, y: 416, h: 125, segs: 6, phase: 4.2, color: "#165756" },
+    ];
+
+    return { bubbles, motes, rays, corals, kelp };
+  }
 
   bestScoreEl.textContent = String(state.bestScore);
 
@@ -37,8 +97,17 @@
     return {
       x: WIDTH * 0.5,
       y: HEIGHT * 0.5,
-      radius: 18,
-      speed: 320,
+      vx: 0,
+      vy: 0,
+      radius: 20,
+      maxSpeed: 290,
+      accel: 1200,
+      drag: 4.8,
+      facing: 1, // 1 = right, -1 = left
+      tilt: 0,
+      swimPhase: 0,
+      trailTimer: 0,
+      trail: [],
       alloy: "coral", // "coral" | "brass"
     };
   }
@@ -111,7 +180,32 @@
     });
   }
 
+  function updateAmbient(dt) {
+    state.ambientTime += dt;
+
+    for (const b of scenery.bubbles) {
+      b.y -= b.speed * dt;
+      b.wobble += b.wobbleSpeed * dt;
+      b.x += Math.sin(b.wobble) * 8 * dt;
+      if (b.y + b.r < 0) {
+        b.y = HEIGHT + b.r + Math.random() * 40;
+        b.x = Math.random() * WIDTH;
+      }
+    }
+
+    for (const m of scenery.motes) {
+      m.phase += dt * 1.4;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (m.x < -10) m.x = WIDTH + 10;
+      if (m.x > WIDTH + 10) m.x = -10;
+      if (m.y < -10) m.y = HEIGHT + 10;
+      if (m.y > HEIGHT + 10) m.y = -10;
+    }
+  }
+
   function update(dt) {
+    updateAmbient(dt);
     if (state.mode !== "playing") return;
 
     state.elapsed += dt;
@@ -133,12 +227,56 @@
 
     if (dx !== 0 || dy !== 0) {
       const len = Math.hypot(dx, dy);
-      p.x += (dx / len) * p.speed * dt;
-      p.y += (dy / len) * p.speed * dt;
+      dx /= len;
+      dy /= len;
+      p.vx += dx * p.accel * dt;
+      p.vy += dy * p.accel * dt;
+      if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
     }
 
-    p.x = Math.max(p.radius, Math.min(WIDTH - p.radius, p.x));
-    p.y = Math.max(p.radius, Math.min(HEIGHT - p.radius, p.y));
+    // Smooth underwater drag
+    const damping = Math.exp(-p.drag * dt);
+    p.vx *= damping;
+    p.vy *= damping;
+
+    const speed = Math.hypot(p.vx, p.vy);
+    if (speed > p.maxSpeed) {
+      const s = p.maxSpeed / speed;
+      p.vx *= s;
+      p.vy *= s;
+    }
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    p.x = Math.max(p.radius + 8, Math.min(WIDTH - p.radius - 8, p.x));
+    p.y = Math.max(p.radius + 8, Math.min(HEIGHT - p.radius - 8, p.y));
+
+    // Smooth body tilt & flipper kick animation
+    const targetTilt = (p.vy / p.maxSpeed) * 0.28 * p.facing;
+    p.tilt += (targetTilt - p.tilt) * Math.min(1, dt * 8);
+    p.swimPhase += dt * (4 + (speed / p.maxSpeed) * 10);
+
+    // Oxygen / propulsion bubble trail
+    p.trailTimer -= dt;
+    if (p.trailTimer <= 0 && (speed > 25 || Math.random() < 0.25)) {
+      p.trail.push({
+        x: p.x - p.facing * 18,
+        y: p.y + (Math.random() - 0.5) * 10,
+        r: 2 + Math.random() * 3.5,
+        vy: -25 - Math.random() * 20,
+        life: 0.7 + Math.random() * 0.4,
+        maxLife: 1.0,
+      });
+      p.trailTimer = speed > 40 ? 0.05 : 0.22;
+    }
+    for (let i = p.trail.length - 1; i >= 0; i -= 1) {
+      const tb = p.trail[i];
+      tb.y += tb.vy * dt;
+      tb.x += Math.sin(state.ambientTime * 5 + i) * 12 * dt;
+      tb.life -= dt;
+      if (tb.life <= 0) p.trail.splice(i, 1);
+    }
 
     for (let i = state.entities.length - 1; i >= 0; i -= 1) {
       const e = state.entities[i];
@@ -169,34 +307,276 @@
     }
   }
 
+  function drawLightRays() {
+    ctx.save();
+    for (const ray of scenery.rays) {
+      const sway = Math.sin(state.ambientTime * ray.speed + ray.phase) * 28;
+      const topX = ray.x + sway;
+      const bottomX = topX + HEIGHT * ray.tilt;
+      const alpha = 0.055 + Math.sin(state.ambientTime * ray.speed * 1.3 + ray.phase) * 0.025;
+
+      const rayGrad = ctx.createLinearGradient(topX, 0, bottomX, HEIGHT);
+      rayGrad.addColorStop(0, `rgba(125, 245, 238, ${alpha * 1.8})`);
+      rayGrad.addColorStop(0.55, `rgba(60, 190, 210, ${alpha})`);
+      rayGrad.addColorStop(1, "rgba(15, 70, 95, 0)");
+
+      ctx.fillStyle = rayGrad;
+      ctx.beginPath();
+      ctx.moveTo(topX - ray.width * 0.35, 0);
+      ctx.lineTo(topX + ray.width * 0.35, 0);
+      ctx.lineTo(bottomX + ray.width * 0.9, HEIGHT);
+      ctx.lineTo(bottomX - ray.width * 0.55, HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawReefShelf(points, fillStyle, highlightColor) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, HEIGHT);
+    for (const pt of points) {
+      ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.lineTo(points[points.length - 1].x, HEIGHT);
+    ctx.closePath();
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
+
+    if (highlightColor) {
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i += 1) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+      ctx.strokeStyle = highlightColor;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawKelp() {
+    const t = state.ambientTime;
+    for (const k of scenery.kelp) {
+      ctx.save();
+      ctx.strokeStyle = k.color;
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      let x = k.x;
+      let y = k.y;
+      ctx.moveTo(x, y);
+      const segH = k.h / k.segs;
+      for (let i = 1; i <= k.segs; i += 1) {
+        const sway = Math.sin(t * 1.4 + k.phase + i * 0.55) * (4 + i * 2.2);
+        const nx = k.x + sway;
+        const ny = k.y - segH * i;
+        ctx.quadraticCurveTo((x + nx) * 0.5, (y + ny) * 0.5, nx, ny);
+        x = nx;
+        y = ny;
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawGlowingCoral(c) {
+    const t = state.ambientTime;
+    const pulse = 0.85 + Math.sin(t * 2.1 + c.x * 0.03) * 0.15;
+
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.scale(c.scale, c.scale);
+    ctx.shadowColor = c.glow;
+    ctx.shadowBlur = 18 * pulse;
+    ctx.strokeStyle = c.color;
+    ctx.fillStyle = c.color;
+    ctx.lineCap = "round";
+
+    if (c.type === "branch") {
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(0, 6);
+      ctx.quadraticCurveTo(-2, -20, -6, -42);
+      ctx.moveTo(-3, -16);
+      ctx.quadraticCurveTo(-20, -28, -28, -46);
+      ctx.moveTo(-2, -24);
+      ctx.quadraticCurveTo(16, -34, 24, -52);
+      ctx.moveTo(12, -32);
+      ctx.lineTo(14, -44);
+      ctx.moveTo(-16, -28);
+      ctx.lineTo(-14, -40);
+      ctx.stroke();
+
+      // Glowing coral tips
+      const tips = [
+        [-6, -42],
+        [-28, -46],
+        [24, -52],
+        [14, -44],
+        [-14, -40],
+      ];
+      ctx.fillStyle = "#fff3d6";
+      for (const [tx, ty] of tips) {
+        ctx.beginPath();
+        ctx.arc(tx, ty, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (c.type === "fan") {
+      ctx.lineWidth = 4;
+      for (let i = -3; i <= 3; i += 1) {
+        const ang = i * 0.24;
+        const len = 38 - Math.abs(i) * 4;
+        ctx.beginPath();
+        ctx.moveTo(0, 4);
+        ctx.quadraticCurveTo(
+          Math.sin(ang) * len * 0.55,
+          -len * 0.6,
+          Math.sin(ang) * len,
+          -Math.cos(ang) * len
+        );
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 0.28;
+      ctx.beginPath();
+      ctx.arc(0, -10, 28, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.fill();
+    } else if (c.type === "tube") {
+      const tubes = [
+        { x: -12, h: 30, w: 8 },
+        { x: -1, h: 42, w: 10 },
+        { x: 12, h: 26, w: 8 },
+      ];
+      for (const tb of tubes) {
+        ctx.fillStyle = c.color;
+        ctx.beginPath();
+        ctx.roundRect(tb.x - tb.w * 0.5, -tb.h + 4, tb.w, tb.h, 4);
+        ctx.fill();
+
+        ctx.fillStyle = "#e8fffb";
+        ctx.beginPath();
+        ctx.ellipse(tb.x, -tb.h + 5, tb.w * 0.42, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Anemone
+      ctx.lineWidth = 3.5;
+      for (let i = -4; i <= 4; i += 1) {
+        const wave = Math.sin(t * 2.4 + i * 0.7) * 4;
+        ctx.beginPath();
+        ctx.moveTo(i * 3.5, 4);
+        ctx.quadraticCurveTo(i * 5 + wave, -16, i * 6.5 + wave, -30 + Math.abs(i) * 2.5);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
   function drawBackground() {
-    const grad = ctx.createRadialGradient(
-      WIDTH * 0.5,
-      HEIGHT * 0.5,
-      40,
-      WIDTH * 0.5,
-      HEIGHT * 0.5,
-      WIDTH * 0.65
-    );
-    grad.addColorStop(0, "#102838");
-    grad.addColorStop(1, "#08121a");
+    // Deep sunlit ocean gradient
+    const grad = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+    grad.addColorStop(0, "#155e75");
+    grad.addColorStop(0.28, "#0e4359");
+    grad.addColorStop(0.65, "#0a2a3d");
+    grad.addColorStop(1, "#071826");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-    ctx.strokeStyle = "rgba(224, 179, 84, 0.08)";
-    ctx.lineWidth = 1;
-    const step = 48;
-    for (let x = step; x < WIDTH; x += step) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, HEIGHT);
-      ctx.stroke();
+    // Subtle surface shimmer at the top
+    const surfaceGrad = ctx.createLinearGradient(0, 0, 0, 70);
+    surfaceGrad.addColorStop(0, "rgba(130, 245, 238, 0.25)");
+    surfaceGrad.addColorStop(1, "rgba(130, 245, 238, 0)");
+    ctx.fillStyle = surfaceGrad;
+    ctx.fillRect(0, 0, WIDTH, 70);
+
+    drawLightRays();
+
+    // Distant reef silhouette (atmospheric depth)
+    drawReefShelf(
+      [
+        { x: -10, y: 310 },
+        { x: 95, y: 270 },
+        { x: 210, y: 325 },
+        { x: 350, y: 295 },
+        { x: 470, y: 345 },
+        { x: 610, y: 290 },
+        { x: 760, y: 265 },
+        { x: 880, y: 300 },
+        { x: WIDTH + 10, y: 255 },
+      ],
+      "rgba(10, 44, 62, 0.72)",
+      null
+    );
+
+    // Midground reef shelves (left & right ledges framing the playfield)
+    drawReefShelf(
+      [
+        { x: -10, y: 390 },
+        { x: 90, y: 405 },
+        { x: 185, y: 448 },
+        { x: 310, y: 468 },
+        { x: 480, y: 495 },
+        { x: 640, y: 462 },
+        { x: 785, y: 432 },
+        { x: 890, y: 390 },
+        { x: WIDTH + 10, y: 375 },
+      ],
+      "#0d2b3b",
+      "rgba(72, 229, 229, 0.22)"
+    );
+
+    drawKelp();
+
+    // Glowing bioluminescent corals seated along the reef shelves
+    for (const c of scenery.corals) {
+      drawGlowingCoral(c);
     }
-    for (let y = step; y < HEIGHT; y += step) {
+
+    // Foreground sandy reef floor ridge
+    drawReefShelf(
+      [
+        { x: -10, y: 448 },
+        { x: 110, y: 466 },
+        { x: 240, y: 494 },
+        { x: 380, y: 512 },
+        { x: 520, y: 518 },
+        { x: 680, y: 494 },
+        { x: 820, y: 462 },
+        { x: WIDTH + 10, y: 436 },
+      ],
+      "#091f2c",
+      "rgba(255, 168, 120, 0.2)"
+    );
+
+    // Drifting bioluminescent motes
+    for (const m of scenery.motes) {
+      const alpha = 0.25 + (Math.sin(m.phase) * 0.5 + 0.5) * 0.5;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = m.color;
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(WIDTH, y);
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Rising bubbles
+    for (const b of scenery.bubbles) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(180, 248, 255, ${b.alpha})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
       ctx.stroke();
+
+      ctx.fillStyle = `rgba(255, 255, 255, ${b.alpha * 0.7})`;
+      ctx.beginPath();
+      ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
   }
 
@@ -205,20 +585,89 @@
     const primary = COLORS[p.alloy];
     const secondary = p.alloy === "coral" ? COLORS.brass : COLORS.coral;
 
+    // Bubble trail behind explorer
+    for (const tb of p.trail) {
+      const alpha = Math.max(0, (tb.life / tb.maxLife) * 0.55);
+      ctx.save();
+      ctx.strokeStyle = `rgba(185, 250, 255, ${alpha})`;
+      ctx.fillStyle = `rgba(185, 250, 255, ${alpha * 0.3})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(tb.x, tb.y, tb.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.translate(p.x, p.y);
+    ctx.scale(p.facing, 1);
+    ctx.rotate(p.tilt);
 
-    // Outer bimetallic ring
-    ctx.beginPath();
-    ctx.arc(0, 0, p.radius + 4, 0, Math.PI * 2);
+    const kick = Math.sin(p.swimPhase) * 6;
+
+    // Oxygen tank on back
+    ctx.fillStyle = "#5f7d8c";
     ctx.strokeStyle = secondary;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(-22, -11, 10, 20, 4);
+    ctx.fill();
     ctx.stroke();
 
-    // Inner core
+    // Flippers (animated swimming kick)
+    ctx.fillStyle = secondary;
     ctx.beginPath();
-    ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+    ctx.ellipse(-20, 12 + kick * 0.6, 10, 4, -0.35 + kick * 0.04, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-18, 16 - kick * 0.6, 9, 3.8, -0.2 - kick * 0.04, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Torso / diving suit
+    ctx.fillStyle = "#1c3b4d";
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-14, -6, 22, 22, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Chest alloy emblem
     ctx.fillStyle = primary;
+    ctx.beginPath();
+    ctx.arc(1, 5, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Front arm / small headlamp
+    ctx.fillStyle = "#24495e";
+    ctx.beginPath();
+    ctx.roundRect(2, 1, 12, 6, 3);
+    ctx.fill();
+
+    // Diving helmet
+    ctx.shadowColor = primary;
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = secondary;
+    ctx.beginPath();
+    ctx.arc(2, -10, 13.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Helmet neck ring
+    ctx.fillStyle = primary;
+    ctx.beginPath();
+    ctx.roundRect(-9, 1, 22, 4, 2);
+    ctx.fill();
+
+    // Glowing glass visor
+    const visorGrad = ctx.createRadialGradient(8, -12, 1, 7, -10, 9);
+    visorGrad.addColorStop(0, "#ffffff");
+    visorGrad.addColorStop(0.45, p.alloy === "coral" ? "#ff9e8c" : "#ffe08a");
+    visorGrad.addColorStop(1, primary);
+    ctx.fillStyle = visorGrad;
+    ctx.beginPath();
+    ctx.ellipse(7, -10, 7.5, 6.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();

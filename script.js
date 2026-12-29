@@ -53,7 +53,11 @@
     return {
       nodeALatched: false,
       nodeBLatched: false,
+      eqTimer: 0,
+      challengeIndex: 0, // 0: Node A (≤0°C), 1: Node B (≥60°C), 2: Equilibrium (15-25°C)
       completed: false,
+      successBannerTimer: 0,
+      successBannerText: "",
     };
   }
 
@@ -373,21 +377,41 @@
       }
     }
 
-    // Update Level 1 circuit latch tutorial progression
-    if (!state.level1.completed) {
-      if (!state.level1.nodeALatched && state.currentTemp <= 0) {
-        state.level1.nodeALatched = true;
-        addFeedback(186, 44, "Node A Latched!", "#4de8ff");
-      }
-      if (!state.level1.nodeBLatched && state.currentTemp >= 60) {
-        state.level1.nodeBLatched = true;
-        addFeedback(180, 108, "Node B Latched!", "#ffb347");
-      }
-      if (state.level1.nodeALatched && state.level1.nodeBLatched) {
-        state.level1.completed = true;
+    // Update temperature-based circuit challenges
+    const l1 = state.level1;
+    if (l1.successBannerTimer > 0) l1.successBannerTimer -= dt;
+
+    if (!l1.completed) {
+      if (l1.challengeIndex === 0 && state.currentTemp <= 0) {
+        l1.nodeALatched = true;
+        l1.challengeIndex = 1;
         state.score += 100;
         scoreEl.textContent = String(state.score);
-        addFeedback(WIDTH * 0.5, 110, "Circuit Latch Complete! +100", "#72f5e6");
+        l1.successBannerText = "✓ Success! Circuit A Activated (+100)";
+        l1.successBannerTimer = 2.6;
+        addFeedback(WIDTH * 0.5, 110, l1.successBannerText, "#4de8ff");
+      } else if (l1.challengeIndex === 1 && state.currentTemp >= 60) {
+        l1.nodeBLatched = true;
+        l1.challengeIndex = 2;
+        state.score += 100;
+        scoreEl.textContent = String(state.score);
+        l1.successBannerText = "✓ Success! Circuit B Activated (+100)";
+        l1.successBannerTimer = 2.6;
+        addFeedback(WIDTH * 0.5, 110, l1.successBannerText, "#ffb347");
+      } else if (l1.challengeIndex === 2) {
+        if (state.currentTemp >= 15 && state.currentTemp <= 25) {
+          l1.eqTimer += dt;
+          if (l1.eqTimer >= 1.5) {
+            l1.completed = true;
+            state.score += 150;
+            scoreEl.textContent = String(state.score);
+            l1.successBannerText = "✓ All Circuits Activated & Balanced! (+150)";
+            l1.successBannerTimer = 4.0;
+            addFeedback(WIDTH * 0.5, 110, "Circuit Stabilized! +150", "#72f5e6");
+          }
+        } else {
+          l1.eqTimer = Math.max(0, l1.eqTimer - dt * 0.6);
+        }
       }
     }
 
@@ -1258,17 +1282,17 @@
 
   function drawLevel1Guide() {
     const l1 = state.level1;
-    const x = WIDTH - 296;
+    const x = WIDTH - 308;
     const y = 14;
-    const w = 282;
-    const h = 92;
+    const w = 294;
+    const h = 112;
 
     ctx.save();
-    ctx.fillStyle = "rgba(8, 22, 34, 0.72)";
+    ctx.fillStyle = "rgba(8, 22, 34, 0.76)";
     ctx.strokeStyle = l1.completed
-      ? "rgba(114, 245, 230, 0.7)"
-      : "rgba(224, 179, 84, 0.35)";
-    ctx.lineWidth = 1.4;
+      ? "rgba(114, 245, 230, 0.75)"
+      : "rgba(224, 179, 84, 0.4)";
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 10);
     ctx.fill();
@@ -1278,8 +1302,8 @@
     ctx.fillStyle = l1.completed ? "#72f5e6" : "#e0b354";
     ctx.fillText(
       l1.completed
-        ? "LEVEL 1 COMPLETE — LATCH ACTIVE ✓"
-        : "LEVEL 1: ACTIVATE CIRCUIT LATCH",
+        ? "ALL CIRCUIT CHALLENGES COMPLETE ✓"
+        : `CIRCUIT CHALLENGE ${l1.challengeIndex + 1} / 3`,
       x + 14,
       y + 22
     );
@@ -1287,17 +1311,31 @@
     ctx.font = "11px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = l1.nodeALatched ? "#4de8ff" : "#c2d6e3";
     ctx.fillText(
-      `${l1.nodeALatched ? "☑" : "☐"} Cool to ≤ 0°C (Q) → Latch Node A`,
+      `${l1.nodeALatched ? "☑" : "☐"} 1. Cool to ≤ 0°C (Q) → Node A`,
       x + 14,
-      y + 46
+      y + 44
     );
 
     ctx.fillStyle = l1.nodeBLatched ? "#ffb347" : "#c2d6e3";
     ctx.fillText(
-      `${l1.nodeBLatched ? "☑" : "☐"} Heat to ≥ 60°C (E) → Latch Node B`,
+      `${l1.nodeBLatched ? "☑" : "☐"} 2. Heat to ≥ 60°C (E) → Node B`,
       x + 14,
-      y + 68
+      y + 64
     );
+
+    const eqPct = Math.min(100, Math.round((l1.eqTimer / 1.5) * 100));
+    ctx.fillStyle = l1.completed ? "#72f5e6" : "#c2d6e3";
+    ctx.fillText(
+      `${l1.completed ? "☑" : "☐"} 3. Hold 15–25°C (1.5s) ${l1.challengeIndex === 2 && !l1.completed ? `[${eqPct}%]` : ""}`,
+      x + 14,
+      y + 84
+    );
+
+    if (l1.successBannerTimer > 0) {
+      ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = "#72f5e6";
+      ctx.fillText(l1.successBannerText, x + 14, y + 103);
+    }
 
     ctx.restore();
   }

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coral Bimetallic</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-wrapper">
+    <header class="hud">
+      <h1 class="title">Coral Bimetallic</h1>
+      <div class="stats">
+        <span>Score: <strong id="score">0</strong></span>
+        <span>Best: <strong id="best-score">0</strong></span>
+        <span>Alloy: <strong id="alloy-state">Coral</strong></span>
+      </div>
+    </header>
+
+    <div class="canvas-container">
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+      <div id="overlay" class="overlay">
+        <h2 id="overlay-title">Coral Bimetallic</h2>
+        <p id="overlay-text">
+          Move with <strong>Arrow Keys / WASD</strong>. Press <strong>Space</strong> to toggle Coral / Brass alloy.<br />
+          Collect matching energy nodes and avoid hazards.
+        </p>
+        <button id="start-btn" type="button">Start Game</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

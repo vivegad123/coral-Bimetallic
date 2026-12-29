@@ -1,0 +1,131 @@
+:root {
+  --bg-deep: #0b1620;
+  --bg-panel: #132433;
+  --coral: #ff6b57;
+  --brass: #e0b354;
+  --text-light: #f2f5f7;
+  --text-muted: #9eb3c2;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: radial-gradient(circle at top, #173042 0%, var(--bg-deep) 70%);
+  color: var(--text-light);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.game-wrapper {
+  width: 100%;
+  max-width: 980px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: rgba(19, 36, 51, 0.85);
+  border: 1px solid rgba(224, 179, 84, 0.25);
+  border-radius: 10px;
+  padding: 10px 18px;
+}
+
+.title {
+  font-size: 1.35rem;
+  letter-spacing: 0.04em;
+  background: linear-gradient(90deg, var(--coral), var(--brass));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.stats {
+  display: flex;
+  gap: 20px;
+  font-size: 0.95rem;
+  color: var(--text-muted);
+}
+
+.stats strong {
+  color: var(--text-light);
+}
+
+.canvas-container {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid rgba(224, 179, 84, 0.35);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  background: #08121a;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+  background: rgba(8, 18, 26, 0.78);
+  padding: 24px;
+  transition: opacity 0.2s ease;
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.overlay h2 {
+  font-size: 2rem;
+  color: var(--brass);
+}
+
+.overlay p {
+  max-width: 480px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.overlay button {
+  padding: 10px 26px;
+  font-size: 1rem;
+  font-weight: 600;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #0b1620;
+  background: linear-gradient(135deg, var(--coral), var(--brass));
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.overlay button:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.overlay button:active {
+  transform: translateY(1px);
+}

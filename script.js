@@ -160,6 +160,7 @@
   };
 
   const keys = new Set();
+  const pointer = { active: false, x: WIDTH * 0.5, y: HEIGHT * 0.5 };
   const state = {
     mode: "menu", // "menu" | "playing" | "gameover"
     score: 0,
@@ -495,6 +496,18 @@
       p.vy += dy * p.accel * dt;
       if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
       playMoveSound();
+    } else if (pointer.active) {
+      const pdx = pointer.x - p.x;
+      const pdy = pointer.y - p.y;
+      const pdist = Math.hypot(pdx, pdy);
+      if (pdist > 10) {
+        dx = pdx / pdist;
+        dy = pdy / pdist;
+        p.vx += dx * p.accel * dt;
+        p.vy += dy * p.accel * dt;
+        if (Math.abs(pdx) > 4) p.facing = pdx > 0 ? 1 : -1;
+        playMoveSound();
+      }
     }
 
     // Smooth underwater drag
@@ -969,27 +982,28 @@
     ctx.restore();
   }
 
+  // Cached ocean gradients for faster 60fps rendering
+  const bgGradL1 = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  bgGradL1.addColorStop(0, "#155e75");
+  bgGradL1.addColorStop(0.28, "#0e4359");
+  bgGradL1.addColorStop(0.65, "#0a2a3d");
+  bgGradL1.addColorStop(1, "#071826");
+
+  const bgGradL2 = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  bgGradL2.addColorStop(0, "#183e66");
+  bgGradL2.addColorStop(0.32, "#102c4d");
+  bgGradL2.addColorStop(0.7, "#0b1d36");
+  bgGradL2.addColorStop(1, "#061020");
+
+  const surfaceGrad = ctx.createLinearGradient(0, 0, 0, 70);
+  surfaceGrad.addColorStop(0, "rgba(130, 245, 238, 0.25)");
+  surfaceGrad.addColorStop(1, "rgba(130, 245, 238, 0)");
+
   function drawBackground() {
-    // Deep sunlit ocean gradient (shifts deeper in Level 2)
-    const grad = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    if (state.level === 2) {
-      grad.addColorStop(0, "#183e66");
-      grad.addColorStop(0.32, "#102c4d");
-      grad.addColorStop(0.7, "#0b1d36");
-      grad.addColorStop(1, "#061020");
-    } else {
-      grad.addColorStop(0, "#155e75");
-      grad.addColorStop(0.28, "#0e4359");
-      grad.addColorStop(0.65, "#0a2a3d");
-      grad.addColorStop(1, "#071826");
-    }
-    ctx.fillStyle = grad;
+    ctx.fillStyle = state.level === 2 ? bgGradL2 : bgGradL1;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
     // Subtle surface shimmer at the top
-    const surfaceGrad = ctx.createLinearGradient(0, 0, 0, 70);
-    surfaceGrad.addColorStop(0, "rgba(130, 245, 238, 0.25)");
-    surfaceGrad.addColorStop(1, "rgba(130, 245, 238, 0)");
     ctx.fillStyle = surfaceGrad;
     ctx.fillRect(0, 0, WIDTH, 70);
 
@@ -1229,6 +1243,60 @@
     }
   }
 
+  function drawCircuitWire(node, targetY, active, wireDashOffset) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(node.x + 6, node.y);
+    ctx.lineTo(222, node.y);
+    ctx.lineTo(222, targetY);
+    ctx.lineTo(240, targetY);
+    ctx.strokeStyle = active ? node.color : "rgba(158, 179, 194, 0.35)";
+    ctx.lineWidth = active ? 2.5 : 1.5;
+    if (active) {
+      ctx.shadowColor = node.color;
+      ctx.shadowBlur = 10;
+      ctx.setLineDash([6, 4]);
+      ctx.lineDashOffset = wireDashOffset;
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Contact node circle
+    ctx.save();
+    if (active) {
+      ctx.shadowColor = node.color;
+      ctx.shadowBlur = 14;
+    }
+    ctx.fillStyle = active ? node.color : "#23394a";
+    ctx.strokeStyle = active ? "#ffffff" : node.color;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Output lamp / terminal on the right
+    ctx.save();
+    if (active) {
+      ctx.shadowColor = node.color;
+      ctx.shadowBlur = 16;
+    }
+    ctx.fillStyle = active ? node.color : "#182b3a";
+    ctx.strokeStyle = active ? "#ffffff" : "rgba(158, 179, 194, 0.5)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(246, targetY, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Node label
+    ctx.font = "600 9px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = active ? "#ffffff" : node.color;
+    ctx.fillText(node.label, node.x - 3, node.y + 3);
+  }
+
   function drawBimetallicStrip() {
     const anchorX = 34;
     const anchorY = 74;
@@ -1302,62 +1370,8 @@
 
     // Draw circuit wires from nodes to right-side terminals
     const wireDashOffset = -(state.ambientTime * 28);
-    function drawCircuitWire(node, targetY, active) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(node.x + 6, node.y);
-      ctx.lineTo(222, node.y);
-      ctx.lineTo(222, targetY);
-      ctx.lineTo(240, targetY);
-      ctx.strokeStyle = active ? node.color : "rgba(158, 179, 194, 0.35)";
-      ctx.lineWidth = active ? 2.5 : 1.5;
-      if (active) {
-        ctx.shadowColor = node.color;
-        ctx.shadowBlur = 10;
-        ctx.setLineDash([6, 4]);
-        ctx.lineDashOffset = wireDashOffset;
-      }
-      ctx.stroke();
-      ctx.restore();
-
-      // Contact node circle
-      ctx.save();
-      if (active) {
-        ctx.shadowColor = node.color;
-        ctx.shadowBlur = 14;
-      }
-      ctx.fillStyle = active ? node.color : "#23394a";
-      ctx.strokeStyle = active ? "#ffffff" : node.color;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(node.x, node.y, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-
-      // Output lamp / terminal on the right
-      ctx.save();
-      if (active) {
-        ctx.shadowColor = node.color;
-        ctx.shadowBlur = 16;
-      }
-      ctx.fillStyle = active ? node.color : "#182b3a";
-      ctx.strokeStyle = active ? "#ffffff" : "rgba(158, 179, 194, 0.5)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(246, targetY, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-
-      // Node label
-      ctx.font = "600 9px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillStyle = active ? "#ffffff" : node.color;
-      ctx.fillText(node.label, node.x - 3, node.y + 3);
-    }
-
-    drawCircuitWire(nodeA, 50, circuitA);
-    drawCircuitWire(nodeB, 98, circuitB);
+    drawCircuitWire(nodeA, 50, circuitA, wireDashOffset);
+    drawCircuitWire(nodeB, 98, circuitB, wireDashOffset);
 
     // Subtle thermal glow behind strip
     const heatRatio = Math.max(0, Math.min(1, (state.currentTemp - 20) / 80));
@@ -1708,9 +1722,59 @@
 
   window.addEventListener("blur", () => {
     keys.clear();
+    pointer.active = false;
   });
 
-  startBtn.addEventListener("click", resetGame);
+  function getCanvasCoords(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * WIDTH,
+      y: ((event.clientY - rect.top) / rect.height) * HEIGHT,
+    };
+  }
+
+  canvas.addEventListener("mousedown", (event) => {
+    if (state.mode !== "playing") return;
+    if (event.button === 2) {
+      toggleAlloy();
+      return;
+    }
+    const pos = getCanvasCoords(event);
+    // Allow clicking directly on Circuit Switch A or B
+    if (Math.hypot(pos.x - 186, pos.y - 44) < 18) {
+      setTemperature(-10);
+      addFeedback(186, 44, "Switch A: Cooling!", "#4de8ff");
+      return;
+    }
+    if (Math.hypot(pos.x - 180, pos.y - 108) < 18) {
+      setTemperature(80);
+      addFeedback(180, 108, "Switch B: Heating!", "#ffb347");
+      return;
+    }
+    pointer.active = true;
+    pointer.x = pos.x;
+    pointer.y = pos.y;
+  });
+
+  canvas.addEventListener("mousemove", (event) => {
+    if (!pointer.active) return;
+    const pos = getCanvasCoords(event);
+    pointer.x = pos.x;
+    pointer.y = pos.y;
+  });
+
+  window.addEventListener("mouseup", () => {
+    pointer.active = false;
+  });
+
+  canvas.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+  });
+
+  startBtn.addEventListener("click", () => {
+    startBtn.blur();
+    resetGame();
+  });
 
   function setTemperature(value) {
     const clamped = Math.max(-20, Math.min(100, Math.round(value)));
@@ -1729,15 +1793,23 @@
     setTemperature(Number(tempSlider.value));
   });
 
-  tempDownBtn.addEventListener("click", () => adjustTemperature(-5));
-  tempUpBtn.addEventListener("click", () => adjustTemperature(5));
+  tempDownBtn.addEventListener("click", () => {
+    tempDownBtn.blur();
+    adjustTemperature(-5);
+  });
+  tempUpBtn.addEventListener("click", () => {
+    tempUpBtn.blur();
+    adjustTemperature(5);
+  });
 
   autoTempBtn.addEventListener("click", () => {
+    autoTempBtn.blur();
     state.autoTemp = !state.autoTemp;
     autoTempBtn.classList.toggle("active", state.autoTemp);
   });
 
   muteBtn.addEventListener("click", () => {
+    muteBtn.blur();
     ensureAudio();
     audio.muted = !audio.muted;
     if (audio.masterGain) {

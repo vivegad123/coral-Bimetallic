@@ -64,6 +64,65 @@ body {
   color: var(--text-light);
 }
 
+.strip-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  background: rgba(19, 36, 51, 0.85);
+  border: 1px solid rgba(255, 107, 87, 0.25);
+  border-radius: 10px;
+  padding: 8px 16px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.strip-controls strong {
+  color: var(--text-light);
+  display: inline-block;
+  min-width: 44px;
+}
+
+.strip-controls input[type="range"] {
+  flex: 1 1 160px;
+  accent-color: var(--coral);
+  cursor: pointer;
+}
+
+.strip-controls button {
+  padding: 5px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border: 1px solid rgba(224, 179, 84, 0.5);
+  border-radius: 6px;
+  cursor: pointer;
+  background: rgba(224, 179, 84, 0.14);
+  color: var(--brass);
+  transition: background 0.15s ease;
+}
+
+.strip-controls button:hover,
+.strip-controls button.active {
+  background: rgba(224, 179, 84, 0.3);
+  color: var(--text-light);
+}
+
+.strip-hint {
+  font-size: 0.82rem;
+}
+
+.metal-brass {
+  color: var(--brass);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.metal-steel {
+  color: var(--coral);
+  font-style: normal;
+  font-weight: 600;
+}
+
 .canvas-container {
   position: relative;
   border-radius: 12px;

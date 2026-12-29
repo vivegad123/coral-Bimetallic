@@ -9,6 +9,9 @@
   const overlayTitle = document.getElementById("overlay-title");
   const overlayText = document.getElementById("overlay-text");
   const startBtn = document.getElementById("start-btn");
+  const tempSlider = document.getElementById("temp-slider");
+  const tempValueEl = document.getElementById("temp-value");
+  const autoTempBtn = document.getElementById("auto-temp-btn");
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
@@ -28,6 +31,9 @@
     spawnTimer: 0,
     lastTime: 0,
     ambientTime: 0,
+    targetTemp: 20, // °C (-20 to 100), 20°C is neutral/straight
+    currentTemp: 20,
+    autoTemp: false,
     player: createPlayer(),
     entities: [],
   };
@@ -182,6 +188,15 @@
 
   function updateAmbient(dt) {
     state.ambientTime += dt;
+
+    if (state.autoTemp) {
+      const wave = Math.sin(state.ambientTime * 0.9);
+      state.targetTemp = 40 + wave * 60; // smoothly cycles between -20°C and 100°C
+      tempSlider.value = String(Math.round(state.targetTemp));
+      tempValueEl.textContent = `${Math.round(state.targetTemp)}°C`;
+    }
+    // Smooth animated bending response
+    state.currentTemp += (state.targetTemp - state.currentTemp) * Math.min(1, dt * 4.5);
 
     for (const b of scenery.bubbles) {
       b.y -= b.speed * dt;
@@ -698,10 +713,128 @@
     }
   }
 
+  function drawBimetallicStrip() {
+    const anchorX = 34;
+    const anchorY = 64;
+    const length = 150;
+    const halfThick = 5;
+    const segments = 28;
+
+    // Normalized bend relative to neutral 20°C
+    // Positive = hot (brass expands more -> bends downward away from brass)
+    // Negative = cold (brass contracts more -> bends upward toward brass)
+    const deltaT = state.currentTemp - 20;
+    const curvature = (deltaT / 80) * 0.0085; // radians per px
+
+    // Compute centerline points along circular arc
+    const pts = [];
+    for (let i = 0; i <= segments; i += 1) {
+      const s = (length * i) / segments;
+      let px = anchorX + s;
+      let py = anchorY;
+      let nx = 0;
+      let ny = 1;
+      if (Math.abs(curvature) > 1e-5) {
+        const theta = s * curvature;
+        const r = 1 / curvature;
+        px = anchorX + Math.sin(theta) * r;
+        py = anchorY + (1 - Math.cos(theta)) * r;
+        nx = -Math.sin(theta);
+        ny = Math.cos(theta);
+      }
+      pts.push({ x: px, y: py, nx, ny });
+    }
+
+    ctx.save();
+
+    // Subtle thermal glow behind strip
+    const heatRatio = Math.max(0, Math.min(1, (state.currentTemp - 20) / 80));
+    const coldRatio = Math.max(0, Math.min(1, (20 - state.currentTemp) / 40));
+    const glowColor =
+      heatRatio > 0.05
+        ? `rgba(255, 145, 70, ${0.18 + heatRatio * 0.4})`
+        : coldRatio > 0.05
+        ? `rgba(105, 225, 255, ${0.18 + coldRatio * 0.4})`
+        : "rgba(255, 255, 255, 0.08)";
+
+    // Backing panel for readability over the reef
+    ctx.fillStyle = "rgba(8, 22, 34, 0.62)";
+    ctx.strokeStyle = "rgba(224, 179, 84, 0.3)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(14, 14, 210, 126, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Title & live temperature label
+    ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#c9dce8";
+    ctx.fillText(`BIMETALLIC STRIP  •  ${Math.round(state.currentTemp)}°C`, 26, 32);
+
+    ctx.font = "10px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#9eb3c2";
+    const statusText =
+      deltaT > 6
+        ? "Heated: Brass expands → bends down"
+        : deltaT < -6
+        ? "Cooled: Brass contracts → bends up"
+        : "Neutral: Straight at 20°C";
+    ctx.fillText(statusText, 26, 129);
+
+    ctx.shadowColor = glowColor;
+    ctx.shadowBlur = 14;
+
+    // Top layer: Brass (high thermal expansion)
+    ctx.fillStyle = COLORS.brass;
+    ctx.beginPath();
+    for (let i = 0; i <= segments; i += 1) {
+      const p = pts[i];
+      const x = p.x - p.nx * halfThick;
+      const y = p.y - p.ny * halfThick;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    for (let i = segments; i >= 0; i -= 1) {
+      const p = pts[i];
+      ctx.lineTo(p.x, p.y);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Bottom layer: Coral Steel / Invar (low thermal expansion)
+    ctx.fillStyle = COLORS.coral;
+    ctx.beginPath();
+    for (let i = 0; i <= segments; i += 1) {
+      const p = pts[i];
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    for (let i = segments; i >= 0; i -= 1) {
+      const p = pts[i];
+      ctx.lineTo(p.x + p.nx * halfThick, p.y + p.ny * halfThick);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+
+    // Brass mounting clamp on the left
+    ctx.fillStyle = "#3a5568";
+    ctx.strokeStyle = COLORS.brass;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(anchorX - 10, anchorY - 14, 12, 28, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawEntities();
     drawPlayer();
+    drawBimetallicStrip();
   }
 
   function loop(timestamp) {
@@ -732,6 +865,18 @@
   });
 
   startBtn.addEventListener("click", resetGame);
+
+  tempSlider.addEventListener("input", () => {
+    state.autoTemp = false;
+    autoTempBtn.classList.remove("active");
+    state.targetTemp = Number(tempSlider.value);
+    tempValueEl.textContent = `${state.targetTemp}°C`;
+  });
+
+  autoTempBtn.addEventListener("click", () => {
+    state.autoTemp = !state.autoTemp;
+    autoTempBtn.classList.toggle("active", state.autoTemp);
+  });
 
   requestAnimationFrame(loop);
 })();

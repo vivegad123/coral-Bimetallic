@@ -17,6 +17,13 @@
       </div>
     </header>
 
+    <div class="strip-controls">
+      <label for="temp-slider">Temperature: <strong id="temp-value">20°C</strong></label>
+      <input id="temp-slider" type="range" min="-20" max="100" value="20" step="1" />
+      <button id="auto-temp-btn" type="button">Auto Cycle</button>
+      <span class="strip-hint">Metals: <em class="metal-brass">Brass</em> (high expansion) &amp; <em class="metal-steel">Steel</em> (low expansion)</span>
+    </div>
+
     <div class="canvas-container">
       <canvas id="gameCanvas" width="960" height="540"></canvas>
 

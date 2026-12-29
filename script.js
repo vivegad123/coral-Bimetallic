@@ -50,14 +50,14 @@
   function createLevelBarriers(level) {
     if (level === 2) {
       return [
-        { x: 245, y: 240, baseY: 240, w: 30, h: 120, baseW: 30, moveAmp: 75, moveSpeed: 1.35, phase: 0, calcifying: true },
-        { x: 466, y: 200, baseY: 200, w: 30, h: 110, baseW: 30, moveAmp: 90, moveSpeed: 1.6, phase: 2.1, calcifying: true },
-        { x: 688, y: 240, baseY: 240, w: 30, h: 120, baseW: 30, moveAmp: 75, moveSpeed: 1.45, phase: 4.2, calcifying: true },
+        { x: 245, y: 240, baseY: 240, vx: 65, w: 30, h: 120, baseW: 30, moveAmp: 75, moveSpeed: 1.35, phase: 0, calcifying: true },
+        { x: 466, y: 200, baseY: 200, vx: -58, w: 30, h: 110, baseW: 30, moveAmp: 90, moveSpeed: 1.6, phase: 2.1, calcifying: true },
+        { x: 688, y: 240, baseY: 240, vx: 52, w: 30, h: 120, baseW: 30, moveAmp: 75, moveSpeed: 1.45, phase: 4.2, calcifying: true },
       ];
     }
     return [
-      { x: 255, y: 270, baseY: 270, w: 28, h: 120, baseW: 28, moveAmp: 0, moveSpeed: 0, phase: 0, calcifying: false },
-      { x: 677, y: 250, baseY: 250, w: 28, h: 120, baseW: 28, moveAmp: 0, moveSpeed: 0, phase: 0, calcifying: false },
+      { x: 255, y: 270, baseY: 270, vx: 28, w: 28, h: 120, baseW: 28, moveAmp: 22, moveSpeed: 1.0, phase: 0, calcifying: true },
+      { x: 677, y: 250, baseY: 250, vx: -28, w: 28, h: 120, baseW: 28, moveAmp: 22, moveSpeed: 1.0, phase: 3.1, calcifying: true },
     ];
   }
 
@@ -445,8 +445,18 @@
       }
     }
 
-    // Move & calcify tide barriers in Level 2
+    // Move & calcify tide barriers continuously across the reef
     for (const br of state.barriers) {
+      if (br.vx) {
+        br.x += br.vx * dt;
+        if (br.x < 120) {
+          br.x = 120;
+          br.vx = Math.abs(br.vx);
+        } else if (br.x + br.w > WIDTH - 120) {
+          br.x = WIDTH - 120 - br.w;
+          br.vx = -Math.abs(br.vx);
+        }
+      }
       if (br.moveAmp > 0) {
         br.y = br.baseY + Math.sin(state.ambientTime * br.moveSpeed + br.phase) * br.moveAmp;
       }

@@ -15,6 +15,45 @@
   const tempUpBtn = document.getElementById("temp-up-btn");
   const autoTempBtn = document.getElementById("auto-temp-btn");
   const muteBtn = document.getElementById("mute-btn");
+  const hudLevelEl = document.getElementById("hud-level");
+  const hudTempEl = document.getElementById("hud-temp");
+  const hudCircuitEl = document.getElementById("hud-circuit");
+  const stabilityFillEl = document.getElementById("stability-fill");
+  const stabilityPctEl = document.getElementById("stability-pct");
+  const actionMsgEl = document.getElementById("action-msg");
+
+  function setActionMessage(msg) {
+    if (actionMsgEl) actionMsgEl.textContent = msg;
+  }
+
+  function updateHud() {
+    if (hudLevelEl) hudLevelEl.textContent = String(state.level);
+    if (hudTempEl) hudTempEl.textContent = `${Math.round(state.currentTemp)}°C`;
+    if (hudCircuitEl) {
+      if (state.currentTemp <= 0) {
+        hudCircuitEl.textContent = "A CLOSED (COOL)";
+        hudCircuitEl.style.color = "#4de8ff";
+      } else if (state.currentTemp >= 60) {
+        hudCircuitEl.textContent = "B CLOSED (HEAT)";
+        hudCircuitEl.style.color = "#ffb347";
+      } else {
+        hudCircuitEl.textContent = "OPEN";
+        hudCircuitEl.style.color = "#c2d6e3";
+      }
+    }
+    const b = state.balance;
+    const stability = Math.max(0, Math.min(100, Math.round((1 - Math.abs(b.crystalPos) / (b.halfLen - 8)) * 100)));
+    if (stabilityPctEl) stabilityPctEl.textContent = `${stability}%`;
+    if (stabilityFillEl) {
+      stabilityFillEl.style.width = `${stability}%`;
+      stabilityFillEl.style.background =
+        stability > 60
+          ? "linear-gradient(90deg, #4de8ff, #72f5e6)"
+          : stability > 30
+          ? "linear-gradient(90deg, #e0b354, #ffb347)"
+          : "linear-gradient(90deg, #ff5c6c, #ff8a65)";
+    }
+  }
 
   // Procedural Web Audio API underwater sound engine (no external files needed)
   const audio = {
@@ -170,6 +209,7 @@
   }
 
   function addFeedback(x, y, text, color) {
+    setActionMessage(text);
     state.feedbacks.push({
       x,
       y,
@@ -280,6 +320,7 @@
   function toggleAlloy() {
     state.player.alloy = state.player.alloy === "coral" ? "brass" : "coral";
     alloyStateEl.textContent = state.player.alloy === "coral" ? "Coral" : "Brass";
+    setActionMessage(`Switched alloy to ${alloyStateEl.textContent}`);
   }
 
   function resetGame() {
@@ -1519,6 +1560,7 @@
     state.lastTime = timestamp;
 
     update(dt);
+    updateHud();
     render();
     requestAnimationFrame(loop);
   }

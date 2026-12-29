@@ -11,12 +11,24 @@
     <header class="hud">
       <h1 class="title">Coral Bimetallic</h1>
       <div class="stats">
+        <span>Level: <strong id="hud-level">1</strong></span>
+        <span>Temp: <strong id="hud-temp">20°C</strong></span>
+        <span>Circuit: <strong id="hud-circuit">OPEN</strong></span>
         <span>Score: <strong id="score">0</strong></span>
         <span>Best: <strong id="best-score">0</strong></span>
         <span>Alloy: <strong id="alloy-state">Coral</strong></span>
         <button id="mute-btn" type="button" style="background: rgba(114,245,230,0.14); color:#72f5e6; border:1px solid rgba(114,245,230,0.4); border-radius:6px; padding:3px 10px; font-size:0.82rem; font-weight:600; cursor:pointer;">🔊 Sound</button>
       </div>
     </header>
+
+    <div class="hud-subbar">
+      <div class="stability-group">
+        <span>Crystal Stability</span>
+        <div class="stability-track"><div id="stability-fill" class="stability-fill"></div></div>
+        <strong id="stability-pct">100%</strong>
+      </div>
+      <div id="action-msg" class="action-msg">Ready — Press Start Dive to begin</div>
+    </div>
 
     <div class="strip-controls">
       <label for="temp-slider">Temperature: <strong id="temp-value">20°C</strong></label>
